@@ -5,6 +5,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { ACCESSORY_RESULT_CONFIG } from '../../../utils/pdiStatus';
 import { updateItemResult } from '../../../services/pdi';
+import { localizedItemText, localizedSubcategory } from '../../../utils/localized';
 
 const ACCESSORY_RESULTS = ['present', 'not_present', 'not_applicable'];
 const ACCESSORY_LABEL_KEYS = {
@@ -31,11 +32,11 @@ function AccessoryItem({ pdiId, item, uid, disabled }) {
     <Box sx={{ py: 1.5 }}>
       {item.subcategory && (
         <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600 }}>
-          {item.subcategory}
+          {localizedSubcategory(item)}
         </Typography>
       )}
       <Typography variant="body2" sx={{ mt: 0.25, mb: 1.5, fontSize: { xs: 14, sm: 15 } }}>
-        {item.itemText}
+        {localizedItemText(item)}
       </Typography>
       <Stack direction="row" spacing={1}>
         {ACCESSORY_RESULTS.map((result) => {
@@ -81,7 +82,7 @@ export default function AccessoryChecklist({ pdiId, accessories, uid, disabled }
     );
   }
 
-  // Group by subcategory
+  // Group by the English subcategory (stable key); display the localized name.
   const groups = accessories.reduce((acc, item) => {
     const key = item.subcategory || 'General';
     if (!acc[key]) acc[key] = [];
@@ -95,7 +96,7 @@ export default function AccessoryChecklist({ pdiId, accessories, uid, disabled }
         <Card key={group} sx={{ mb: 2 }}>
           <CardContent sx={{ pb: '12px !important' }}>
             <Typography variant="subtitle2" fontWeight={700} color="primary" mb={0.5}>
-              {group}
+              {localizedSubcategory(items[0]) || group}
             </Typography>
             {items.map((item, idx) => (
               <Box key={item.id}>

@@ -5,6 +5,7 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { updateItemResult } from '../../../services/pdi';
+import { localizedItemText } from '../../../utils/localized';
 import ImageUploadStrip from './ImageUploadStrip';
 
 /**
@@ -51,7 +52,7 @@ export default function FailDialog({ open, onClose, pdiId, item, uid }) {
       <DialogTitle>{t('failDialog.title')}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          {item.itemText}
+          {localizedItemText(item)}
         </Typography>
 
         <TextField

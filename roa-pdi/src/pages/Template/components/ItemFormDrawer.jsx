@@ -13,6 +13,7 @@ const EMPTY_FORM = {
   category:     '',
   subcategory:  '',
   itemText:     '',
+  itemText_es:  '',
   type:         'Check',
   manufacturers: ['PAUSE', 'MDC'],
   sort:         999,
@@ -46,6 +47,7 @@ export default function ItemFormDrawer({ open, onClose, onSave, item, allItems =
             category:      item.category      ?? '',
             subcategory:   item.subcategory    ?? '',
             itemText:      item.itemText       ?? '',
+            itemText_es:   item.itemText_es    ?? '',
             type:          item.type           ?? 'Check',
             manufacturers: item.manufacturers  ?? ['PAUSE', 'MDC'],
             sort:          item.sort           ?? 999,
@@ -99,7 +101,12 @@ export default function ItemFormDrawer({ open, onClose, onSave, item, allItems =
     setSaving(true);
     setError('');
     try {
-      await onSave({ ...form, itemText: form.itemText.trim(), category: form.category.trim() });
+      await onSave({
+        ...form,
+        itemText:    form.itemText.trim(),
+        itemText_es: form.itemText_es.trim() || null,
+        category:    form.category.trim(),
+      });
       onClose();
     } catch (err) {
       setError(err.message || 'Failed to save item.');
@@ -180,10 +187,24 @@ export default function ItemFormDrawer({ open, onClose, onSave, item, allItems =
 
           {/* Item Text */}
           <TextField
-            label="Inspection Item *"
+            label="Inspection Item (English) *"
             placeholder="Describe what should be inspected…"
             value={form.itemText}
             onChange={(e) => set('itemText', e.target.value)}
+            multiline
+            rows={3}
+            fullWidth
+            size="small"
+            inputProps={{ maxLength: 500 }}
+          />
+
+          {/* Spanish item text — display-only translation shown to techs
+              whose app language is Spanish. English above stays canonical. */}
+          <TextField
+            label="Inspection Item (Spanish)"
+            placeholder="Traducción al español (opcional; los técnicos ven el inglés si falta)"
+            value={form.itemText_es}
+            onChange={(e) => set('itemText_es', e.target.value)}
             multiline
             rows={3}
             fullWidth

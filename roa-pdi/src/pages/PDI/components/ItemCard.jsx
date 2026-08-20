@@ -7,6 +7,7 @@ import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import { useTranslation } from 'react-i18next';
 import { updateItemResult, updateItemNote } from '../../../services/pdi';
+import { localizedItemText, localizedSubcategory } from '../../../utils/localized';
 import ImageUploadStrip from './ImageUploadStrip';
 import FailDialog from './FailDialog';
 
@@ -76,13 +77,13 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
             color="text.secondary"
             sx={{ textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600 }}
           >
-            {item.subcategory}
+            {localizedSubcategory(item)}
           </Typography>
         )}
 
         {/* Item text */}
         <Typography variant="body1" sx={{ mt: 0.25, mb: 2, lineHeight: 1.5, fontSize: { xs: 15, sm: 16 } }}>
-          {item.itemText}
+          {localizedItemText(item)}
         </Typography>
 
         {/* Result controls — two big glove-sized buttons, stacked on phones,

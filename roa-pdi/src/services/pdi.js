@@ -90,6 +90,11 @@ export async function createPDI(
         category:    item.category,
         subcategory: item.subcategory,
         itemText:    item.itemText,
+        // Display-only Spanish variants ride along with the copy; English
+        // stays canonical (grouping keys, reports, analytics).
+        category_es:    item.category_es    ?? null,
+        subcategory_es: item.subcategory_es ?? null,
+        itemText_es:    item.itemText_es    ?? null,
         isAccessory: item.isAccessory,
         sort:        item.sort ?? 0,
         result:      null,

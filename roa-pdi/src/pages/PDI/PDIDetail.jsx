@@ -17,6 +17,7 @@ import {
   markUnableToComplete, deletePDI,
 } from '../../services/pdi';
 import { availableTransitions } from '../../utils/pdiStatus';
+import { localizedCategory } from '../../utils/localized';
 import PDIHeader           from './components/PDIHeader';
 import ItemCard            from './components/ItemCard';
 import AccessoryChecklist  from './components/AccessoryChecklist';
@@ -72,7 +73,7 @@ export default function PDIDetail() {
   const sections = useMemo(() => {
     const out = categories.map((c) => ({
       key:   c.name,
-      name:  c.name,
+      name:  localizedCategory(c.name, c.items[0]),
       done:  c.items.filter((i) => isDone(i.result)).length,
       fails: c.items.filter((i) => i.result === 'fail').length,
       total: c.items.length,
