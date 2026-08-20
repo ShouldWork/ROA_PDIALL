@@ -3,6 +3,7 @@ import {
   Dialog, DialogTitle, DialogContent, DialogActions,
   Button, TextField, Typography, Alert, CircularProgress,
 } from '@mui/material';
+import { useTranslation } from 'react-i18next';
 import { updateItemResult } from '../../../services/pdi';
 import ImageUploadStrip from './ImageUploadStrip';
 
@@ -13,6 +14,7 @@ import ImageUploadStrip from './ImageUploadStrip';
  * the fail result and note are only written on confirm, in one transaction.
  */
 export default function FailDialog({ open, onClose, pdiId, item, uid }) {
+  const { t } = useTranslation();
   const [note,   setNote]   = useState('');
   const [saving, setSaving] = useState(false);
   const [error,  setError]  = useState('');
@@ -32,7 +34,7 @@ export default function FailDialog({ open, onClose, pdiId, item, uid }) {
       await updateItemResult(pdiId, item.id, 'fail', uid, { note: note.trim() });
       onClose();
     } catch {
-      setError('Failed to save. Please try again.');
+      setError(t('item.saveError'));
     } finally {
       setSaving(false);
     }
@@ -46,14 +48,14 @@ export default function FailDialog({ open, onClose, pdiId, item, uid }) {
       maxWidth="xs"
       slotProps={{ transition: { onEnter: handleEnter } }}
     >
-      <DialogTitle>Mark as Fail</DialogTitle>
+      <DialogTitle>{t('failDialog.title')}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
           {item.itemText}
         </Typography>
 
         <TextField
-          label="What failed?"
+          label={t('failDialog.whatFailed')}
           value={note}
           onChange={(e) => setNote(e.target.value)}
           multiline
@@ -70,7 +72,7 @@ export default function FailDialog({ open, onClose, pdiId, item, uid }) {
           sx={{ display: 'block', mt: 2, mb: 0.5 }}
           color={hasPhoto ? 'text.secondary' : 'error.main'}
         >
-          {hasPhoto ? 'Photos' : 'Add at least one photo'}
+          {hasPhoto ? t('failDialog.photos') : t('failDialog.needPhoto')}
         </Typography>
         <ImageUploadStrip
           pdiId={pdiId}
@@ -85,7 +87,7 @@ export default function FailDialog({ open, onClose, pdiId, item, uid }) {
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={saving}>Cancel</Button>
+        <Button onClick={onClose} disabled={saving}>{t('common.cancel')}</Button>
         <Button
           variant="contained"
           color="error"
@@ -93,7 +95,7 @@ export default function FailDialog({ open, onClose, pdiId, item, uid }) {
           disabled={!canSave}
           startIcon={saving ? <CircularProgress size={14} color="inherit" /> : null}
         >
-          {saving ? 'Saving…' : 'Mark as Fail'}
+          {saving ? t('common.saving') : t('failDialog.confirm')}
         </Button>
       </DialogActions>
     </Dialog>

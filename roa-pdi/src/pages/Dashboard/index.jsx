@@ -8,6 +8,7 @@ import AddIcon        from '@mui/icons-material/Add';
 import SearchIcon     from '@mui/icons-material/Search';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import PersonIcon     from '@mui/icons-material/Person';
+import { useTranslation } from 'react-i18next';
 import { usePDIList }  from '../../hooks/usePDIList';
 import { useAuth }     from '../../contexts/AuthContext';
 import { STATUS_CONFIG, passRateColor } from '../../utils/pdiStatus';
@@ -16,16 +17,17 @@ import { getMfrChipSx } from '../../utils/manufacturers';
 import { DISPLAY_FONT, MONO_FONT } from '../../theme';
 
 const STATUS_FILTERS = [
-  { value: 'all',                label: 'All' },
-  { value: 'not_started',        label: 'Not Started' },
-  { value: 'in_progress',        label: 'In Progress' },
-  { value: 'paused',             label: 'Paused' },
-  { value: 'completed',          label: 'Completed' },
-  { value: 'unable_to_complete', label: 'Unable' },
+  { value: 'all',                labelKey: 'dashboard.filters.all' },
+  { value: 'not_started',        labelKey: 'status.not_started' },
+  { value: 'in_progress',        labelKey: 'status.in_progress' },
+  { value: 'paused',             labelKey: 'status.paused' },
+  { value: 'completed',          labelKey: 'status.completed' },
+  { value: 'unable_to_complete', labelKey: 'dashboard.filters.unable' },
 ];
 
+// Manufacturer names are proper nouns; only "All" translates.
 const MFR_FILTERS = [
-  { value: 'all',   label: 'All' },
+  { value: 'all',   labelKey: 'dashboard.filters.all' },
   { value: 'PAUSE', label: 'PAUSE' },
   { value: 'MDC',   label: 'MDC' },
 ];
@@ -34,9 +36,9 @@ const MFR_FILTERS = [
 // right now, what's waiting, what's finished. Grouping is the structure, so
 // status needs no reading to find.
 const QUEUE_GROUPS = [
-  { key: 'active',   label: 'In the bay',       statuses: ['in_progress', 'paused'] },
-  { key: 'waiting',  label: 'Waiting to start', statuses: ['not_started'] },
-  { key: 'finished', label: 'Finished',         statuses: ['completed', 'unable_to_complete'] },
+  { key: 'active',   labelKey: 'dashboard.groups.inTheBay', statuses: ['in_progress', 'paused'] },
+  { key: 'waiting',  labelKey: 'dashboard.groups.waiting',  statuses: ['not_started'] },
+  { key: 'finished', labelKey: 'dashboard.groups.finished', statuses: ['completed', 'unable_to_complete'] },
 ];
 
 /**
@@ -45,6 +47,7 @@ const QUEUE_GROUPS = [
  * service writer: how far along, and is anything failing.
  */
 function PDIProgress({ summary: s, isDark }) {
+  const { t } = useTranslation();
   if (!s || s.total === 0) return null;
   const pass      = s.pass ?? 0;
   const fail      = s.fail ?? 0;
@@ -54,11 +57,11 @@ function PDIProgress({ summary: s, isDark }) {
     <Box>
       <Stack direction="row" justifyContent="space-between" mb={0.5}>
         <Typography variant="caption" sx={{ fontFamily: MONO_FONT, fontSize: 11.5 }} color="text.secondary">
-          {evaluated} / {s.total} evaluated
+          {t('dashboard.evaluated', { evaluated, total: s.total })}
         </Typography>
         {evaluated > 0 && (
           <Typography variant="caption" sx={{ fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: 600, color: passRateColor(passRate, isDark) }}>
-            {fail > 0 ? `${fail} fail · ` : ''}{passRate}% pass
+            {fail > 0 ? `${t('dashboard.failCount', { count: fail })} · ` : ''}{t('dashboard.passRate', { rate: passRate })}
           </Typography>
         )}
       </Stack>
@@ -72,11 +75,12 @@ function PDIProgress({ summary: s, isDark }) {
 
 /** One hairline row of numbers instead of four cards. */
 function StatSpine({ stats }) {
+  const { t } = useTranslation();
   const cells = [
-    { value: stats.total,      label: 'total' },
-    { value: stats.inProgress, label: 'in progress' },
-    { value: stats.paused,     label: 'paused' },
-    { value: stats.completed,  label: 'completed' },
+    { value: stats.total,      label: t('dashboard.stats.total') },
+    { value: stats.inProgress, label: t('dashboard.stats.inProgress') },
+    { value: stats.paused,     label: t('dashboard.stats.paused') },
+    { value: stats.completed,  label: t('dashboard.stats.completed') },
   ];
   return (
     <Box sx={{
@@ -123,8 +127,10 @@ function GroupHeader({ label, count }) {
 }
 
 function PDICard({ pdi, onClick, isDark }) {
+  const { t } = useTranslation();
   const cfg     = STATUS_CONFIG[pdi.status] ?? STATUS_CONFIG.not_started;
   const started = pdi.status !== 'not_started';
+  const statusKey = STATUS_CONFIG[pdi.status] ? pdi.status : 'not_started';
 
   return (
     <Card sx={{ mb: 1.25 }}>
@@ -142,7 +148,7 @@ function PDICard({ pdi, onClick, isDark }) {
               />
             </Stack>
             <Chip
-              label={cfg.label}
+              label={t(`status.${statusKey}`)}
               size="small"
               color={cfg.chipColor}
               variant={pdi.status === 'not_started' ? 'outlined' : 'filled'}
@@ -178,6 +184,7 @@ function PDICard({ pdi, onClick, isDark }) {
 export default function Dashboard() {
   const { isAdmin, isServiceWriter } = useAuth();
   const { pdis, loading, error } = usePDIList();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const isDark   = useTheme().palette.mode === 'dark';
 
@@ -216,9 +223,9 @@ export default function Dashboard() {
       {/* Page header */}
       <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2.5}>
         <Box>
-          <Typography variant="h5">Dashboard</Typography>
+          <Typography variant="h5">{t('dashboard.title')}</Typography>
           <Typography variant="body2" color="text.secondary">
-            {canCreate ? 'All inspections' : 'Your assigned inspections'}
+            {canCreate ? t('dashboard.allInspections') : t('dashboard.yourAssigned')}
           </Typography>
         </Box>
         {canCreate && (
@@ -228,7 +235,7 @@ export default function Dashboard() {
             onClick={() => navigate('/pdi/new')}
             size="large"
           >
-            New PDI
+            {t('nav.newPdi')}
           </Button>
         )}
       </Stack>
@@ -241,10 +248,10 @@ export default function Dashboard() {
         <TextField
           fullWidth
           size="small"
-          placeholder="Search by RO number…"
+          placeholder={t('dashboard.search')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          inputProps={{ 'aria-label': 'Search by RO number' }}
+          inputProps={{ 'aria-label': t('dashboard.searchAria') }}
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
@@ -259,7 +266,7 @@ export default function Dashboard() {
           {STATUS_FILTERS.map((f) => (
             <Chip
               key={f.value}
-              label={f.label}
+              label={t(f.labelKey)}
               size="small"
               clickable
               variant={statusFilter === f.value ? 'filled' : 'outlined'}
@@ -273,7 +280,7 @@ export default function Dashboard() {
           {MFR_FILTERS.map((f) => (
             <Chip
               key={f.value}
-              label={f.label}
+              label={f.labelKey ? t(f.labelKey) : f.label}
               size="small"
               clickable
               variant={mfrFilter === f.value ? 'filled' : 'outlined'}
@@ -287,7 +294,7 @@ export default function Dashboard() {
       {/* Error state */}
       {error && (
         <Alert severity="error" sx={{ mb: 2 }}>
-          Failed to load PDIs. Check your connection.
+          {t('dashboard.loadError')}
         </Alert>
       )}
 
@@ -313,9 +320,9 @@ export default function Dashboard() {
             <Typography variant="body2" color="text.secondary">
               {pdis.length === 0
                 ? canCreate
-                  ? 'No PDIs yet. Create one to get started.'
-                  : 'No PDIs assigned to you yet.'
-                : 'No PDIs match the current filters.'}
+                  ? t('dashboard.emptyCreate')
+                  : t('dashboard.emptyAssigned')
+                : t('dashboard.emptyFiltered')}
             </Typography>
           </CardContent>
         </Card>
@@ -323,7 +330,7 @@ export default function Dashboard() {
 
       {!loading && groups.map((g) => (
         <Box key={g.key}>
-          <GroupHeader label={g.label} count={g.pdis.length} />
+          <GroupHeader label={t(g.labelKey)} count={g.pdis.length} />
           {g.pdis.map((pdi) => (
             <PDICard
               key={pdi.id}

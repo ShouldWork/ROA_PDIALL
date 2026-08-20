@@ -2,12 +2,19 @@ import { useState } from 'react';
 import {
   Box, Card, CardContent, Typography, Button, Stack, Divider,
 } from '@mui/material';
+import { useTranslation } from 'react-i18next';
 import { ACCESSORY_RESULT_CONFIG } from '../../../utils/pdiStatus';
 import { updateItemResult } from '../../../services/pdi';
 
 const ACCESSORY_RESULTS = ['present', 'not_present', 'not_applicable'];
+const ACCESSORY_LABEL_KEYS = {
+  present:        'accessories.present',
+  not_present:    'accessories.notPresent',
+  not_applicable: 'accessories.na',
+};
 
 function AccessoryItem({ pdiId, item, uid, disabled }) {
+  const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
 
   async function handleResult(result) {
@@ -53,7 +60,7 @@ function AccessoryItem({ pdiId, item, uid, disabled }) {
                 ...(!active && { borderColor: 'divider', color: 'text.secondary' }),
               }}
             >
-              {cfg.label}
+              {t(ACCESSORY_LABEL_KEYS[result])}
             </Button>
           );
         })}
@@ -63,11 +70,12 @@ function AccessoryItem({ pdiId, item, uid, disabled }) {
 }
 
 export default function AccessoryChecklist({ pdiId, accessories, uid, disabled }) {
+  const { t } = useTranslation();
   if (!accessories?.length) {
     return (
       <Box sx={{ py: 4, textAlign: 'center' }}>
         <Typography variant="body2" color="text.secondary">
-          No accessories defined for this manufacturer.
+          {t('accessories.none')}
         </Typography>
       </Box>
     );

@@ -2,10 +2,12 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Box, Button, Card, CardContent, Typography, Alert, Divider } from '@mui/material';
 import GoogleIcon from '@mui/icons-material/Google';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import BrandMark from '../components/BrandMark';
 
 export default function Login() {
+  const { t } = useTranslation();
   const { user, userProfile, loading, authError, signInWithGoogle } = useAuth();
   const navigate = useNavigate();
 
@@ -30,13 +32,13 @@ export default function Login() {
         <CardContent sx={{ p: 4 }}>
           {/* Header — official ROA badge with the product name beneath */}
           <Box sx={{ display: 'flex', justifyContent: 'center', mb: 4 }}>
-            <BrandMark size={56} centered label="PDI" caption="Pre-Delivery Inspection" />
+            <BrandMark size={56} centered label="PDI" caption={t('login.caption')} />
           </Box>
 
           <Divider sx={{ mb: 3 }} />
 
           <Typography variant="body2" color="text.secondary" textAlign="center" mb={3}>
-            Sign in with your <strong>rvsofamerica.com</strong> Google account to continue.
+            {t('login.prompt')}
           </Typography>
 
           {authError && (
@@ -52,7 +54,7 @@ export default function Login() {
             startIcon={<GoogleIcon />}
             onClick={signInWithGoogle}
           >
-            Sign in with Google
+            {t('login.signIn')}
           </Button>
         </CardContent>
       </Card>

@@ -9,6 +9,7 @@ import {
 import ArrowBackIcon  from '@mui/icons-material/ArrowBack';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import CheckIcon      from '@mui/icons-material/Check';
+import { useTranslation } from 'react-i18next';
 import { usePDI }    from '../../hooks/usePDI';
 import { useAuth }   from '../../contexts/AuthContext';
 import {
@@ -46,6 +47,7 @@ function canGenerateReports(pdi, userProfile) {
 export default function PDIDetail() {
   const { id }   = useParams();
   const navigate = useNavigate();
+  const { t }    = useTranslation();
   const { user, userProfile } = useAuth();
 
   const { pdi, items, categories, accessories, loading, error } = usePDI(id);
@@ -80,7 +82,7 @@ export default function PDIDetail() {
     if (accessories.length) {
       out.push({
         key:   'Accessories',
-        name:  'Accessories',
+        name:  t('accessories.title'),
         done:  accessories.filter((a) => a.result != null).length,
         fails: 0,
         total: accessories.length,
@@ -89,7 +91,7 @@ export default function PDIDetail() {
       });
     }
     return out;
-  }, [categories, accessories, remainingOnly]);
+  }, [categories, accessories, remainingOnly, t]);
 
   const visibleSections = useMemo(
     () => (remainingOnly ? sections.filter((s) => s.items.length > 0) : sections),
@@ -154,7 +156,7 @@ export default function PDIDetail() {
       await deletePDI(id);
       navigate('/');
     } catch (err) {
-      setDeleteError(err.message || 'Delete failed. Please try again.');
+      setDeleteError(err.message || t('detail.errorDelete'));
       setDeleting(false);
     }
   }
@@ -185,7 +187,7 @@ export default function PDIDetail() {
           break;
       }
     } catch (err) {
-      setTransError(err.message || 'Status update failed. Please try again.');
+      setTransError(err.message || t('detail.errorTransition'));
     } finally {
       setTransitioning(false);
     }
@@ -208,10 +210,10 @@ export default function PDIDetail() {
     return (
       <Box>
         <Alert severity="error" sx={{ mb: 2 }}>
-          {error?.message ?? 'PDI not found.'}
+          {error?.message ?? t('detail.notFound')}
         </Alert>
         <Button startIcon={<ArrowBackIcon />} onClick={() => navigate('/')}>
-          Back to Dashboard
+          {t('detail.back')}
         </Button>
       </Box>
     );
@@ -225,7 +227,7 @@ export default function PDIDetail() {
         onClick={() => navigate('/')}
         sx={{ color: 'text.secondary', mb: 1.5, pl: 0 }}
       >
-        Dashboard
+        {t('nav.dashboard')}
       </Button>
 
       {/* PDI header — status, timer, progress */}
@@ -248,18 +250,17 @@ export default function PDIDetail() {
       {/* Paused / not started notice */}
       {pdi.status === 'not_started' && (
         <Alert severity="info" sx={{ mb: 2 }}>
-          This PDI hasn't been started yet. Press <strong>Change Status → Start PDI</strong> to begin.
+          {t('detail.noticeNotStarted')}
         </Alert>
       )}
       {pdi.status === 'paused' && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          PDI is paused. Resume to continue recording time and making changes.
+          {t('detail.noticePaused')}
         </Alert>
       )}
       {['completed', 'unable_to_complete'].includes(pdi.status) && (
         <Alert severity="success" sx={{ mb: 2 }}>
-          This PDI is {pdi.status === 'completed' ? 'complete' : 'marked unable to complete'}.
-          Items are read-only.
+          {pdi.status === 'completed' ? t('detail.noticeCompleted') : t('detail.noticeUnable')}
         </Alert>
       )}
 
@@ -302,7 +303,7 @@ export default function PDIDetail() {
               letterSpacing: 0.6, textTransform: 'uppercase',
               whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
             }}>
-              {currentSection?.name ?? 'Checklist'}
+              {currentSection?.name ?? t('detail.checklist')}
             </Typography>
             {currentSection && (
               <Typography component="span" sx={{ fontFamily: MONO_FONT, fontSize: 12.5, color: 'text.secondary' }}>
@@ -312,7 +313,7 @@ export default function PDIDetail() {
           </Stack>
         </Button>
         <Chip
-          label={`Remaining ${remainingCount}`}
+          label={t('detail.remaining', { count: remainingCount })}
           clickable
           onClick={() => setRemainingOnly((v) => !v)}
           variant={remainingOnly ? 'filled' : 'outlined'}
@@ -341,7 +342,7 @@ export default function PDIDetail() {
             </Typography>
             {s.fails > 0 && (
               <Typography sx={{ fontFamily: MONO_FONT, fontSize: 12.5, fontWeight: 600, color: 'error.main' }}>
-                {s.fails} fail
+                {t('detail.failCount', { count: s.fails })}
               </Typography>
             )}
             <Box sx={{ flex: 1, height: '1px', bgcolor: 'divider' }} />
@@ -373,11 +374,11 @@ export default function PDIDetail() {
           sx={{ mt: 2 }}
           action={
             <Button color="inherit" size="small" onClick={() => setRemainingOnly(false)}>
-              Show all items
+              {t('detail.showAll')}
             </Button>
           }
         >
-          Every item has been evaluated.
+          {t('detail.allEvaluated')}
         </Alert>
       )}
 
@@ -397,9 +398,9 @@ export default function PDIDetail() {
         }}
       >
         <Stack direction="row" alignItems="baseline" justifyContent="space-between" sx={{ px: 2.5, pt: 2, pb: 1 }}>
-          <Typography sx={{ fontWeight: 700, fontSize: 15 }}>Jump to section</Typography>
+          <Typography sx={{ fontWeight: 700, fontSize: 15 }}>{t('detail.jumpTitle')}</Typography>
           <Typography sx={{ fontFamily: MONO_FONT, fontSize: 12.5, color: 'text.secondary' }}>
-            {remainingCount} remaining
+            {t('detail.remainingCount', { count: remainingCount })}
           </Typography>
         </Stack>
         <List sx={{ pt: 0, pb: 1, overflowY: 'auto' }}>
@@ -416,7 +417,7 @@ export default function PDIDetail() {
                   </Typography>
                   {s.fails > 0 && (
                     <Typography sx={{ fontFamily: MONO_FONT, fontSize: 12.5, fontWeight: 600, color: 'error.main' }}>
-                      {s.fails} fail
+                      {t('detail.failCount', { count: s.fails })}
                     </Typography>
                   )}
                   <Typography sx={{ fontFamily: MONO_FONT, fontSize: 13, color: 'text.secondary' }}>
@@ -437,13 +438,12 @@ export default function PDIDetail() {
 
       {/* Delete confirmation — admin only */}
       <Dialog open={deleteOpen} onClose={() => !deleting && setDeleteOpen(false)}>
-        <DialogTitle>Delete this PDI?</DialogTitle>
+        <DialogTitle>{t('detail.deleteTitle')}</DialogTitle>
         <DialogContent>
           <DialogContentText component="div">
-            RO {pdi.repairOrderNumber} and its {items.length} inspection items, photos, and reports
-            will be permanently deleted.
-            {pdi.status === 'completed' && ' Its contribution to analytics will also be reversed.'}
-            {' '}This cannot be undone.
+            {t('detail.deleteBody', { ro: pdi.repairOrderNumber, count: items.length })}
+            {pdi.status === 'completed' && ` ${t('detail.deleteAnalytics')}`}
+            {' '}{t('detail.deleteFinal')}
           </DialogContentText>
           {deleteError && (
             <Alert severity="error" sx={{ mt: 2 }}>{deleteError}</Alert>
@@ -451,7 +451,7 @@ export default function PDIDetail() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDeleteOpen(false)} disabled={deleting}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             variant="contained"
@@ -460,7 +460,7 @@ export default function PDIDetail() {
             disabled={deleting}
             startIcon={deleting ? <CircularProgress size={14} color="inherit" /> : null}
           >
-            {deleting ? 'Deleting…' : 'Delete PDI'}
+            {deleting ? t('detail.deleting') : t('detail.deletePdi')}
           </Button>
         </DialogActions>
       </Dialog>

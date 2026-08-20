@@ -12,8 +12,10 @@ import {
 import { computeElapsed, formatElapsed } from '../../../utils/time';
 import { getMfrChipSx } from '../../../utils/manufacturers';
 import { DISPLAY_FONT, MONO_FONT } from '../../../theme';
+import { useTranslation } from 'react-i18next';
 
 export default function PDIHeader({ pdi, items, transitions = [], onTransition, transitioning, canDelete, onDelete }) {
+  const { t } = useTranslation();
   const [anchorEl,  setAnchorEl]  = useState(null);
   const [, setTick] = useState(0);
 
@@ -31,13 +33,14 @@ export default function PDIHeader({ pdi, items, transitions = [], onTransition, 
   const theme       = useTheme();
   const isDark      = theme.palette.mode === 'dark';
   const cfg         = STATUS_CONFIG[pdi?.status] ?? STATUS_CONFIG.not_started;
+  const statusKey   = STATUS_CONFIG[pdi?.status] ? pdi.status : 'not_started';
   const stats       = getProgressStats(items);
 
   // From unable_to_complete, moving to in_progress is a reopen, not a fresh start.
   const transitionLabel = (s) =>
     pdi?.status === 'unable_to_complete' && s === 'in_progress'
-      ? 'Reopen PDI'
-      : TRANSITION_LABELS[s];
+      ? t('transition.reopen')
+      : t(`transition.${s}`, TRANSITION_LABELS[s]);
 
   const handleTransition = (newStatus) => {
     setAnchorEl(null);
@@ -75,7 +78,7 @@ export default function PDIHeader({ pdi, items, transitions = [], onTransition, 
               sx={{ fontWeight: 600, fontSize: 11, ...getMfrChipSx(pdi?.manufacturer, isDark) }}
             />
             <Chip
-              label={cfg.label}
+              label={t(`status.${statusKey}`)}
               size="small"
               color={cfg.chipColor}
               sx={{ fontWeight: 500 }}
@@ -96,14 +99,14 @@ export default function PDIHeader({ pdi, items, transitions = [], onTransition, 
       <Box mb={1.5}>
         <Stack direction="row" justifyContent="space-between" mb={0.5}>
           <Typography variant="caption" color="text.secondary">
-            {stats.evaluated} of {stats.total} items evaluated
+            {t('detail.itemsEvaluated', { evaluated: stats.evaluated, total: stats.total })}
           </Typography>
           <Stack direction="row" spacing={1.5}>
             <Typography variant="caption" fontWeight={600} color="success.main">
-              {stats.passed} pass
+              {t('detail.passCount', { count: stats.passed })}
             </Typography>
             <Typography variant="caption" fontWeight={600} color="error.main">
-              {stats.failed} fail
+              {t('detail.failCount', { count: stats.failed })}
             </Typography>
           </Stack>
         </Stack>
@@ -128,7 +131,7 @@ export default function PDIHeader({ pdi, items, transitions = [], onTransition, 
                 onClick={(e) => setAnchorEl(e.currentTarget)}
                 disabled={transitioning}
               >
-                Change Status
+                {t('detail.changeStatus')}
               </Button>
             )}
             {canDelete && (
@@ -141,7 +144,7 @@ export default function PDIHeader({ pdi, items, transitions = [], onTransition, 
                 disabled={transitioning}
                 sx={{ ml: 'auto' }}
               >
-                Delete PDI
+                {t('detail.deletePdi')}
               </Button>
             )}
           </Stack>
@@ -153,7 +156,7 @@ export default function PDIHeader({ pdi, items, transitions = [], onTransition, 
             {transitions.map((s) => (
               <MenuItem key={s} onClick={() => handleTransition(s)}>
                 <Chip
-                  label={STATUS_CONFIG[s]?.label}
+                  label={t(`status.${s}`)}
                   size="small"
                   color={STATUS_CONFIG[s]?.chipColor}
                   sx={{ mr: 1, fontWeight: 500 }}

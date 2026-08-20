@@ -1,3 +1,5 @@
+import i18n from '../i18n';
+
 export function formatElapsed(totalSeconds) {
   if (!totalSeconds || totalSeconds < 0) return '0:00';
   const h = Math.floor(totalSeconds / 3600);
@@ -33,8 +35,14 @@ export function formatTimestamp(ts) {
   });
 }
 
+/**
+ * UI dates follow the app language. formatTimestamp above deliberately does
+ * not: it feeds the PDF reports, which stay English regardless of who
+ * generated them.
+ */
 export function formatDate(ts) {
   if (!ts) return '—';
   const date = ts.toDate?.() ?? new Date(ts);
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const locale = i18n.language === 'es' ? 'es-419' : 'en-US';
+  return date.toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' });
 }

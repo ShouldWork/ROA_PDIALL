@@ -6,6 +6,7 @@ import DescriptionIcon    from '@mui/icons-material/Description';
 import PersonOutlineIcon  from '@mui/icons-material/PersonOutline';
 import BuildIcon          from '@mui/icons-material/Build';
 import AutorenewIcon      from '@mui/icons-material/Autorenew';
+import { useTranslation } from 'react-i18next';
 import { generatePDIReports } from '../../../services/reports';
 
 /**
@@ -16,6 +17,7 @@ import { generatePDIReports } from '../../../services/reports';
  * so the buttons swap in automatically after generation finishes.
  */
 export default function ReportPanel({ pdi, items, uid, canGenerate }) {
+  const { t } = useTranslation();
   const [generating, setGenerating] = useState(false);
   const [error, setError]           = useState('');
 
@@ -27,7 +29,7 @@ export default function ReportPanel({ pdi, items, uid, canGenerate }) {
     try {
       await generatePDIReports(pdi, items, uid);
     } catch (err) {
-      setError(err.message || 'Failed to generate reports. Please try again.');
+      setError(err.message || t('reports.error'));
     } finally {
       setGenerating(false);
     }
@@ -38,7 +40,7 @@ export default function ReportPanel({ pdi, items, uid, canGenerate }) {
       <CardContent>
         <Stack direction="row" alignItems="center" spacing={1} mb={1.5}>
           <DescriptionIcon fontSize="small" color="action" />
-          <Typography variant="subtitle1" fontWeight={700}>Reports</Typography>
+          <Typography variant="subtitle1" fontWeight={700}>{t('reports.title')}</Typography>
         </Stack>
 
         {error && (
@@ -56,7 +58,7 @@ export default function ReportPanel({ pdi, items, uid, canGenerate }) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              Customer Report
+              {t('reports.customer')}
             </Button>
             <Button
               variant="outlined"
@@ -65,7 +67,7 @@ export default function ReportPanel({ pdi, items, uid, canGenerate }) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              Internal Report
+              {t('reports.internal')}
             </Button>
             {canGenerate && (
               <Button
@@ -76,14 +78,14 @@ export default function ReportPanel({ pdi, items, uid, canGenerate }) {
                 disabled={generating}
                 sx={{ alignSelf: 'flex-start', color: 'text.secondary' }}
               >
-                {generating ? 'Regenerating…' : 'Regenerate'}
+                {generating ? t('reports.regenerating') : t('reports.regenerate')}
               </Button>
             )}
           </Stack>
         ) : canGenerate ? (
           <>
             <Typography variant="body2" color="text.secondary" mb={1.5}>
-              Generate the customer-facing and internal PDF reports for this inspection.
+              {t('reports.description')}
             </Typography>
             <Button
               variant="contained"
@@ -91,12 +93,12 @@ export default function ReportPanel({ pdi, items, uid, canGenerate }) {
               onClick={handleGenerate}
               disabled={generating}
             >
-              {generating ? 'Generating…' : 'Generate Reports'}
+              {generating ? t('reports.generating') : t('reports.generate')}
             </Button>
           </>
         ) : (
           <Typography variant="body2" color="text.secondary">
-            Reports haven&apos;t been generated for this PDI yet.
+            {t('reports.notYet')}
           </Typography>
         )}
       </CardContent>

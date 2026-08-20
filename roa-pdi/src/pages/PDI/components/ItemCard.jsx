@@ -5,11 +5,13 @@ import {
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
+import { useTranslation } from 'react-i18next';
 import { updateItemResult, updateItemNote } from '../../../services/pdi';
 import ImageUploadStrip from './ImageUploadStrip';
 import FailDialog from './FailDialog';
 
 export default function ItemCard({ pdiId, item, uid, disabled }) {
+  const { t } = useTranslation();
   const [saving,      setSaving]      = useState(false);
   const [error,       setError]       = useState('');
   const [failOpen,    setFailOpen]    = useState(false);
@@ -36,7 +38,7 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
       await updateItemResult(pdiId, item.id, next, uid);
     } catch {
       // H5: surface write failures so the technician knows to retry
-      setError('Failed to save. Please try again.');
+      setError(t('item.saveError'));
     } finally {
       setSaving(false);
     }
@@ -54,7 +56,7 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
       await updateItemNote(pdiId, item.id, noteDraft, uid);
       setEditingNote(false);
     } catch {
-      setError('Failed to save. Please try again.');
+      setError(t('item.saveError'));
     } finally {
       setNoteSaving(false);
     }
@@ -108,7 +110,7 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
                 : undefined,
             }}
           >
-            Pass
+            {t('item.pass')}
           </Button>
           <Button
             variant={isFail ? 'contained' : 'outlined'}
@@ -126,7 +128,7 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
                 : undefined,
             }}
           >
-            Fail
+            {t('item.fail')}
           </Button>
         </Box>
         <Button
@@ -142,7 +144,7 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
             bgcolor: isNA ? 'action.selected' : 'transparent',
           }}
         >
-          {isNA ? '✓ Not applicable' : 'N/A'}
+          {isNA ? t('item.naActive') : t('item.na')}
         </Button>
 
         {error && (
@@ -161,14 +163,14 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
               size="small"
               autoFocus
               disabled={noteSaving}
-              placeholder="Note"
+              placeholder={t('item.notePlaceholder')}
             />
             <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ mt: 0.5 }}>
               <Button size="small" onClick={() => setEditingNote(false)} disabled={noteSaving}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button size="small" variant="contained" onClick={handleNoteSave} disabled={noteSaving}>
-                {noteSaving ? 'Saving…' : 'Save note'}
+                {noteSaving ? t('common.saving') : t('item.saveNote')}
               </Button>
             </Stack>
           </Box>
@@ -187,7 +189,7 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
               color="text.secondary"
               sx={{ textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600 }}
             >
-              Note
+              {t('item.note')}
             </Typography>
             <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
               {item.note}
@@ -200,7 +202,7 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
             onClick={startNoteEdit}
             sx={{ mt: 1, color: 'text.secondary', minHeight: 36 }}
           >
-            Add note
+            {t('item.addNote')}
           </Button>
         ) : null}
 

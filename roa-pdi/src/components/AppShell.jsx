@@ -13,7 +13,10 @@ import BarChartIcon      from '@mui/icons-material/BarChart';
 import WifiOffIcon       from '@mui/icons-material/WifiOff';
 import LightModeIcon     from '@mui/icons-material/LightMode';
 import DarkModeIcon      from '@mui/icons-material/DarkMode';
+import TranslateIcon     from '@mui/icons-material/Translate';
 import LogoutIcon        from '@mui/icons-material/Logout';
+import { useTranslation } from 'react-i18next';
+import { toggleLanguage } from '../i18n';
 import { useAuth }       from '../contexts/AuthContext';
 import { useConnection } from '../contexts/ConnectionContext';
 import { useThemeMode }  from '../contexts/ThemeContext';
@@ -26,11 +29,11 @@ const DRAWER_WIDTH = 220;
 // Technicians only ever match floor items, so they see no group labels on
 // mobile and no office section anywhere.
 const ALL_NAV_ITEMS = [
-  { label: 'Dashboard', Icon: DashboardIcon,     path: '/',                group: 'Shop floor', roles: ['admin', 'service_writer', 'technician'] },
-  { label: 'New PDI',   Icon: AssignmentAddIcon, path: '/pdi/new',         group: 'Shop floor', roles: ['admin', 'service_writer'] },
-  { label: 'Template',  Icon: ListAltIcon,       path: '/template',        group: 'Office',     roles: ['admin', 'service_writer'] },
-  { label: 'Users',     Icon: PeopleIcon,        path: '/admin/users',     group: 'Office',     roles: ['admin'] },
-  { label: 'Analytics', Icon: BarChartIcon,      path: '/admin/analytics', group: 'Office',     roles: ['admin'] },
+  { labelKey: 'nav.dashboard', Icon: DashboardIcon,     path: '/',                groupKey: 'nav.shopFloor', roles: ['admin', 'service_writer', 'technician'] },
+  { labelKey: 'nav.newPdi',    Icon: AssignmentAddIcon, path: '/pdi/new',         groupKey: 'nav.shopFloor', roles: ['admin', 'service_writer'] },
+  { labelKey: 'nav.template',  Icon: ListAltIcon,       path: '/template',        groupKey: 'nav.office',    roles: ['admin', 'service_writer'] },
+  { labelKey: 'nav.users',     Icon: PeopleIcon,        path: '/admin/users',     groupKey: 'nav.office',    roles: ['admin'] },
+  { labelKey: 'nav.analytics', Icon: BarChartIcon,      path: '/admin/analytics', groupKey: 'nav.office',    roles: ['admin'] },
 ];
 
 function isActive(itemPath, currentPath) {
@@ -42,9 +45,10 @@ function SideNav({ items, currentPath, navigate, userProfile, logout }) {
   const [anchorEl, setAnchorEl] = useState(null);
   const { online }              = useConnection();
   const { mode, toggleMode }    = useThemeMode();
+  const { t }                   = useTranslation();
   const rail = railColors(mode === 'dark');
 
-  const groups = [...new Set(items.map((i) => i.group))];
+  const groups = [...new Set(items.map((i) => i.groupKey))];
 
   return (
     <Drawer
@@ -72,7 +76,7 @@ function SideNav({ items, currentPath, navigate, userProfile, logout }) {
         <Box sx={{ px: 2.5, py: 1, display: 'flex', alignItems: 'center', gap: 1, bgcolor: 'action.hover', borderBottom: `1px solid ${rail.border}` }}>
           <WifiOffIcon sx={{ fontSize: 13, color: 'warning.main' }} />
           <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 500, fontSize: 11 }}>
-            Offline — changes will sync
+            {t('offline.rail')}
           </Typography>
         </Box>
       )}
@@ -86,11 +90,12 @@ function SideNav({ items, currentPath, navigate, userProfile, logout }) {
               fontSize: 10, fontWeight: 600, letterSpacing: 1.4,
               textTransform: 'uppercase', color: rail.text, opacity: 0.75,
             }}>
-              {group}
+              {t(group)}
             </Typography>
             <List disablePadding>
-              {items.filter((i) => i.group === group).map((navItem) => {
-                const { label, path } = navItem;
+              {items.filter((i) => i.groupKey === group).map((navItem) => {
+                const { path } = navItem;
+                const label = t(navItem.labelKey);
                 const NavIcon = navItem.Icon;
                 const active = isActive(path, currentPath);
                 return (
@@ -160,14 +165,18 @@ function SideNav({ items, currentPath, navigate, userProfile, logout }) {
         anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
         transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
       >
+        <MenuItem onClick={() => { setAnchorEl(null); toggleLanguage(); }} dense>
+          <TranslateIcon fontSize="small" sx={{ mr: 1.5 }} />{t('menu.switchLanguage')}
+        </MenuItem>
+        <Divider />
         <MenuItem onClick={() => { setAnchorEl(null); toggleMode(); }} dense>
           {mode === 'dark'
-            ? <><LightModeIcon fontSize="small" sx={{ mr: 1.5 }} />Light mode</>
-            : <><DarkModeIcon  fontSize="small" sx={{ mr: 1.5 }} />Dark mode</>}
+            ? <><LightModeIcon fontSize="small" sx={{ mr: 1.5 }} />{t('menu.lightMode')}</>
+            : <><DarkModeIcon  fontSize="small" sx={{ mr: 1.5 }} />{t('menu.darkMode')}</>}
         </MenuItem>
         <Divider />
         <MenuItem onClick={() => { setAnchorEl(null); logout(); }} dense>
-          <LogoutIcon fontSize="small" sx={{ mr: 1.5 }} />Sign out
+          <LogoutIcon fontSize="small" sx={{ mr: 1.5 }} />{t('menu.signOut')}
         </MenuItem>
       </Menu>
     </Drawer>
@@ -178,6 +187,7 @@ function SideNav({ items, currentPath, navigate, userProfile, logout }) {
 function MobileShell({ items, currentPath, navigate, userProfile, logout, children }) {
   const { online }           = useConnection();
   const { mode, toggleMode } = useThemeMode();
+  const { t }                = useTranslation();
   const [anchorEl, setAnchorEl] = useState(null);
   const rail = railColors(mode === 'dark');
 
@@ -195,7 +205,7 @@ function MobileShell({ items, currentPath, navigate, userProfile, logout, childr
             <BrandMark
               size={28}
               label="PDI"
-              caption={online ? null : 'Offline — will sync'}
+              caption={online ? null : t('offline.bar')}
             />
           </Box>
 
@@ -218,14 +228,18 @@ function MobileShell({ items, currentPath, navigate, userProfile, logout, childr
               <Typography variant="caption" color="text.secondary">{userProfile?.email}</Typography>
             </MenuItem>
             <Divider />
+            <MenuItem onClick={() => { setAnchorEl(null); toggleLanguage(); }} dense>
+              <TranslateIcon fontSize="small" sx={{ mr: 1.5 }} />{t('menu.switchLanguage')}
+            </MenuItem>
+            <Divider />
             <MenuItem onClick={() => { setAnchorEl(null); toggleMode(); }} dense>
               {mode === 'dark'
-                ? <><LightModeIcon fontSize="small" sx={{ mr: 1.5 }} />Light mode</>
-                : <><DarkModeIcon  fontSize="small" sx={{ mr: 1.5 }} />Dark mode</>}
+                ? <><LightModeIcon fontSize="small" sx={{ mr: 1.5 }} />{t('menu.lightMode')}</>
+                : <><DarkModeIcon  fontSize="small" sx={{ mr: 1.5 }} />{t('menu.darkMode')}</>}
             </MenuItem>
             <Divider />
             <MenuItem onClick={() => { setAnchorEl(null); logout(); }} dense>
-              <LogoutIcon fontSize="small" sx={{ mr: 1.5 }} />Sign out
+              <LogoutIcon fontSize="small" sx={{ mr: 1.5 }} />{t('menu.signOut')}
             </MenuItem>
           </Menu>
         </Toolbar>
@@ -258,7 +272,7 @@ function MobileShell({ items, currentPath, navigate, userProfile, logout, childr
             return (
               <BottomNavigationAction
                 key={navItem.path}
-                label={navItem.label}
+                label={t(navItem.labelKey)}
                 value={navItem.path}
                 icon={<NavIcon />}
                 sx={{ '&.Mui-selected': { color: 'primary.main' }, minWidth: 0, fontSize: 11 }}
