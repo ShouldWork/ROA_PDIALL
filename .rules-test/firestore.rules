@@ -1,0 +1,218 @@
+// Consolidated Firestore rules covering all three ROA web apps that share
+// this database:
+//   1. ROA Delivery Calendar     (roa-delivery.web.app)         — this repo
+//   2. PDI / Service             (shared-rules source)
+//   3. Welcome Roamer            (roa-welcome-roamer.web.app)
+//
+// IMPORTANT: deploy rules from exactly ONE repo. The other two repos must
+// have the "rules" entry removed from their firebase.json so they cannot
+// overwrite this file. Indexes are additive and safe to deploy from any
+// repo.
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helpers (PDI + Calendar role model) ─────────────────────────────
+    // Single get() per evaluation — all role helpers use a let binding so
+    // userDoc() (and its get() call) executes exactly once per function,
+    // regardless of how many role/active checks are combined.
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return userDoc().active == true;
+    }
+
+    function isAdmin() {
+      let u = userDoc();
+      return u.active == true && u.role == 'admin';
+    }
+
+    function isServiceWriter() {
+      let u = userDoc();
+      return u.active == true && u.role == 'service_writer';
+    }
+
+    function isTechnician() {
+      let u = userDoc();
+      return u.active == true && u.role == 'technician';
+    }
+
+    function isAdminOrSW() {
+      let u = userDoc();
+      return u.active == true && (u.role == 'admin' || u.role == 'service_writer');
+    }
+
+    // ── Helper (Welcome Roamer email-domain model) ──────────────────────
+    function isROA() {
+      return request.auth != null
+        && request.auth.token.email.matches('.*@rvsofamerica[.]com$');
+    }
+
+    // ── Users (shared across all three apps) ────────────────────────────
+    // Combines: PDI self/admin model, Welcome Roamer location-owner model.
+    match /users/{uid} {
+      allow get:    if isSignedIn() && (request.auth.uid == uid || isAdminOrSW());
+      allow list:   if isSignedIn() && isAdminOrSW();
+      allow create: if isSignedIn() && request.auth.uid == uid;
+      allow update: if isSignedIn() && (
+        // Self-update of last-login only (PDI / Calendar)
+        (request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastLoginAt']))
+        // Admin (PDI)
+        || isAdmin()
+        // Welcome Roamer: ROA email writer is in the target location's owners
+        || (isROA()
+            && 'locationId' in request.resource.data
+            && request.auth.token.email in
+               get(/databases/$(database)/documents/locations/$(request.resource.data.locationId)).data.ownerEmails)
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ── PDI / Service ────────────────────────────────────────────────────
+    match /pdi_template_items/{itemId} {
+      allow read: if isSignedIn() && isActiveUser();
+      allow write: if isSignedIn() && isAdminOrSW();
+    }
+
+    match /suggested_template_items/{suggId} {
+      allow read: if isSignedIn() && isAdminOrSW();
+      allow create: if isSignedIn() && isActiveUser();
+      allow update: if isSignedIn() && isAdminOrSW();
+      allow delete: if isAdmin();
+    }
+
+    match /pdis/{pdiId} {
+      allow read: if isSignedIn() && isActiveUser() && (
+        isAdminOrSW()
+        || resource.data.assignedTo == request.auth.uid
+      );
+      allow create: if isSignedIn() && isAdminOrSW();
+      allow update: if isSignedIn() && isActiveUser() && (
+        isAdminOrSW()
+        || resource.data.assignedTo == request.auth.uid
+      );
+      allow delete: if isAdmin();
+
+      // assignedTo is denormalized onto each item at creation so single-doc
+      // gets can check it without a get() on the parent PDI. The parent
+      // lookup branch below is REQUIRED for collection queries: the app
+      // lists items without a where('assignedTo') filter, and rules cannot
+      // prove resource.data conditions for an unfiltered query (rules are
+      // not filters). For a query the get() runs once per query, not per
+      // item, so the read cost is negligible.
+      match /items/{itemId} {
+        allow read: if isSignedIn() && isActiveUser() && (
+          isAdminOrSW()
+          || resource.data.assignedTo == request.auth.uid
+          || get(/databases/$(database)/documents/pdis/$(pdiId)).data.assignedTo == request.auth.uid
+        );
+        allow create: if isSignedIn() && isActiveUser() && (
+          isAdminOrSW()
+          || request.resource.data.assignedTo == request.auth.uid
+        );
+        allow update: if isSignedIn() && isActiveUser() && (
+          isAdminOrSW()
+          || resource.data.assignedTo == request.auth.uid
+        );
+        allow delete: if isAdmin();
+      }
+    }
+
+    match /item_stats/{statId} {
+      allow read:  if isSignedIn() && isAdmin();
+      allow write: if isSignedIn() && isAdminOrSW();
+    }
+
+    // ── Welcome Roamer ──────────────────────────────────────────────────
+    match /locations/{locId} {
+      allow read:   if true;
+      allow create: if isROA();
+      // Existing owner editing the location.
+      allow update: if isROA()
+                    && request.auth.token.email in resource.data.ownerEmails;
+      // ROA user adding themselves to the owners list (single-key, single-add).
+      allow update: if isROA()
+                    && !(request.auth.token.email in resource.data.ownerEmails)
+                    && request.auth.token.email in request.resource.data.ownerEmails
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerEmails'])
+                    && request.resource.data.ownerEmails.size() == resource.data.ownerEmails.size() + 1;
+
+      match /pages/{pageId} {
+        allow read:  if true;
+        allow write: if isROA()
+                     && request.auth.token.email in
+                        get(/databases/$(database)/documents/locations/$(locId)).data.ownerEmails;
+      }
+    }
+
+    match /manufacturers/{docId} {
+      allow read:  if true;
+      allow write: if isROA();
+    }
+
+    match /models/{docId} {
+      allow read:  if true;
+      allow write: if isROA();
+    }
+
+    // ── ROA Delivery Calendar ───────────────────────────────────────────
+    // Deals — synced from HubSpot via Cloud Functions; read-only from client.
+    match /deals/{dealId} {
+      allow read:  if isSignedIn() && isActiveUser();
+      allow write: if false;
+
+      // Upgrades — active users can CRUD with field validation.
+      match /upgrades/{upgradeId} {
+        allow read: if isSignedIn() && isActiveUser();
+        allow create: if isSignedIn() && isActiveUser()
+          && request.resource.data.keys().hasAll(['name', 'partsCost', 'laborCost', 'status'])
+          && request.resource.data.name is string
+          && request.resource.data.partsCost is number
+          && request.resource.data.laborCost is number
+          && request.resource.data.status in ['PENDING', 'APPROVED', 'INSTALLED', 'CANCELLED'];
+        allow update: if isSignedIn() && isActiveUser()
+          && (!('partsCost' in request.resource.data) || request.resource.data.partsCost is number)
+          && (!('laborCost' in request.resource.data) || request.resource.data.laborCost is number)
+          && (!('status' in request.resource.data) || request.resource.data.status in ['PENDING', 'APPROVED', 'INSTALLED', 'CANCELLED']);
+        allow delete: if isSignedIn() && isAdminOrSW();
+      }
+
+      // Contacts — synced from HubSpot, read-only from client.
+      match /contacts/{contactId} {
+        allow read:  if isSignedIn() && isActiveUser();
+        allow write: if false;
+      }
+
+      // AI Suggestions — created/deleted by Cloud Functions; clients may only
+      // toggle isDismissed / isActedOn.
+      match /aiSuggestions/{suggestionId} {
+        allow read: if isSignedIn() && isActiveUser();
+        allow update: if isSignedIn() && isActiveUser()
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['isDismissed', 'isActedOn']);
+        allow create, delete: if false;
+      }
+    }
+
+    // Owners — synced from HubSpot, read-only from client.
+    match /owners/{ownerId} {
+      allow read:  if isSignedIn() && isActiveUser();
+      allow write: if false;
+    }
+
+    // Sync logs — written by Cloud Functions, read-only from client.
+    match /syncLogs/{logId} {
+      allow read:  if isSignedIn() && isActiveUser();
+      allow write: if false;
+    }
+
+  }
+}

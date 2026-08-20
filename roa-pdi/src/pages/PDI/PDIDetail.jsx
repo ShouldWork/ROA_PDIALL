@@ -10,7 +10,7 @@ import { usePDI }    from '../../hooks/usePDI';
 import { useAuth }   from '../../contexts/AuthContext';
 import {
   startPDI, pausePDI, resumePDI, completePDI,
-  markUnableToComplete, updateItemStats, deletePDI,
+  markUnableToComplete, deletePDI,
 } from '../../services/pdi';
 import { availableTransitions } from '../../utils/pdiStatus';
 import PDIHeader           from './components/PDIHeader';
@@ -78,8 +78,9 @@ export default function PDIDetail() {
           await pausePDI(id, user.uid, currentElapsed);
           break;
         case 'completed':
+          // item_stats aggregates are recorded server-side by the
+          // onPdiCompleted Cloud Function (functions/index.js).
           await completePDI(id, user.uid, currentElapsed);
-          updateItemStats(items, pdi.manufacturer).catch(() => {}); // non-blocking
           break;
         case 'unable_to_complete':
           await markUnableToComplete(id, user.uid, currentElapsed);

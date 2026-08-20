@@ -93,6 +93,7 @@ export async function createPDI(
         isAccessory: item.isAccessory,
         sort:        item.sort ?? 0,
         result:      null,
+        note:        null,
         images:      [],
         assignedTo,                   // denormalized for Firestore security rules
         updatedAt:   null,
@@ -165,8 +166,10 @@ export function setReportUrls(pdiId, { reportUrl, internalReportUrl }, uid) {
 /**
  * Update a checklist item's result using a transaction so the PDI's
  * progressSummary stays in sync without loading all items on the dashboard.
+ * extraFields lets a caller persist related data (e.g. the required failure
+ * note) in the same transaction as the result change.
  */
-export async function updateItemResult(pdiId, itemId, newResult, uid) {
+export async function updateItemResult(pdiId, itemId, newResult, uid, extraFields = {}) {
   const itemRef = doc(db, 'pdis', pdiId, 'items', itemId);
   const pdiRef  = doc(db, 'pdis', pdiId);
 
@@ -180,6 +183,7 @@ export async function updateItemResult(pdiId, itemId, newResult, uid) {
     const isAccessory = itemSnap.data().isAccessory ?? false;
 
     tx.update(itemRef, {
+      ...extraFields,
       result:    newResult,
       updatedAt: serverTimestamp(),
       updatedBy: uid,
@@ -198,6 +202,14 @@ export async function updateItemResult(pdiId, itemId, newResult, uid) {
         tx.update(pdiRef, summaryUpdate);
       }
     }
+  });
+}
+
+export async function updateItemNote(pdiId, itemId, note, uid) {
+  await updateDoc(doc(db, 'pdis', pdiId, 'items', itemId), {
+    note:      note.trim() || null,
+    updatedAt: serverTimestamp(),
+    updatedBy: uid,
   });
 }
 
@@ -220,9 +232,10 @@ export async function removeImageFromItem(pdiId, itemId, imageUrl, uid) {
 // ── Item stats ────────────────────────────────────────────────────────────────
 
 // Apply a signed delta to the item_stats aggregates for a PDI's evaluated
-// checklist items. sign = +1 on completion (updateItemStats), -1 when a
-// completed PDI is deleted (reverseItemStats), so the analytics counters a PDI
-// contributed are removed cleanly with it.
+// checklist items. Completion increments (+1) happen server-side in the
+// onPdiCompleted Cloud Function (functions/index.js), because technicians'
+// clients cannot write item_stats. This helper remains only for the admin
+// delete path (-1), which reverses a completed PDI's analytics contribution.
 async function applyItemStatsDelta(items, manufacturer, sign) {
   const evaluated = items.filter((i) => !i.isAccessory && i.result && i.result !== 'untested');
   const failed    = items.filter((i) => !i.isAccessory && i.result === 'fail');
@@ -244,11 +257,6 @@ async function applyItemStatsDelta(items, manufacturer, sign) {
     }
     await batch.commit();
   }
-}
-
-// Called on PDI completion.
-export function updateItemStats(items, manufacturer) {
-  return applyItemStatsDelta(items, manufacturer, 1);
 }
 
 // ── Delete ──────────────────────────────────────────────────────────────────

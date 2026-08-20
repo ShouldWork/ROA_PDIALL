@@ -46,9 +46,13 @@ function PDIProgress({ summary: s, isDark }) {
         <Typography variant="caption" color="text.secondary">
           {evaluated} / {s.total} evaluated
         </Typography>
-        <Typography variant="caption" fontWeight={600} sx={{ color: passRateColor(passRate, isDark) }}>
-          {passRate}% pass
-        </Typography>
+        {/* A pass rate only exists once something has been evaluated; a
+            red "0% pass" on an untouched PDI is a false alarm. */}
+        {evaluated > 0 && (
+          <Typography variant="caption" fontWeight={600} sx={{ color: passRateColor(passRate, isDark) }}>
+            {passRate}% pass
+          </Typography>
+        )}
       </Stack>
       <LinearProgress
         variant="determinate"

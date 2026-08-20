@@ -2,8 +2,8 @@ import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
 
 /**
- * Item-failure analytics, built from the item_stats pipeline that
- * updateItemStats() populates on every PDI completion.
+ * Item-failure analytics, built from the item_stats pipeline that the
+ * onPdiCompleted Cloud Function populates on every PDI completion.
  *
  * item_stats docs are keyed `{templateId}_{manufacturer}` and hold running
  * counts: { templateId, manufacturer, totalEvaluated, totalFailed }. They

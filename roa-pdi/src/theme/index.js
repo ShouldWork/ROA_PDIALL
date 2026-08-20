@@ -84,7 +84,13 @@ function components(isDark) {
       },
     },
     MuiLinearProgress: {
-      styleOverrides: { root: { borderRadius: 0, height: 4 } },
+      // The track must be neutral. MUI's default track is a lightened shade
+      // of the bar color, which at a glance reads as a full bar: a PDI at
+      // 0 of 78 looked identical to one at 78 of 78.
+      styleOverrides: {
+        root: { borderRadius: 0, height: 4, backgroundColor: border },
+        bar:  { borderRadius: 0 },
+      },
     },
     MuiOutlinedInput: {
       styleOverrides: {

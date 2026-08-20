@@ -50,10 +50,13 @@ const s = StyleSheet.create({
   statLbl:  { fontSize: 7, color: C.muted, textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 },
 
   section:   { fontFamily: 'Helvetica-Bold', fontSize: 11, marginTop: 6, marginBottom: 6 },
-  flagBox:   { backgroundColor: C.flagBg, borderRadius: 3, padding: 10, marginBottom: 16 },
-  flagItem:  { marginBottom: 8 },
+  // One tinted box per flagged item (not one giant box around all of them):
+  // each box is small enough to keep together, so the list can break across
+  // pages without react-pdf mangling the layout.
+  flagItem:  { backgroundColor: C.flagBg, borderRadius: 3, padding: 8, marginBottom: 6 },
   flagCat:   { fontSize: 7, color: C.fail, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 1 },
   flagText:  { fontFamily: 'Helvetica-Bold', fontSize: 9 },
+  flagNote:  { fontSize: 8, marginTop: 2 },
   thumbRow:  { flexDirection: 'row', marginTop: 4 },
   thumb:     { width: 78, height: 78, marginRight: 5, borderRadius: 2, objectFit: 'cover', borderWidth: 1, borderColor: C.line },
 
@@ -121,40 +124,54 @@ export default function InternalReport({ pdi, items }) {
           <Stat num={m.stats.total - m.stats.evaluated} label="Open" color={C.muted} />
         </View>
 
-        {/* Flagged items first — fastest path to what needs attention */}
+        {/* Flagged items first — fastest path to what needs attention.
+            The section itself must stay wrappable: with photos it routinely
+            outgrows a page, and a wrap={false} block taller than the page
+            makes react-pdf overlap everything instead of breaking. Only the
+            individual items are kept whole. */}
         {m.failed.length > 0 && (
-          <View wrap={false}>
-            <Text style={[s.section, { color: C.fail }]}>Flagged Items ({m.failed.length})</Text>
-            <View style={s.flagBox}>
-              {m.failed.map((it) => (
-                <View key={it.id} style={s.flagItem} wrap={false}>
-                  <Text style={s.flagCat}>{it.category}{it.subcategory ? ` · ${it.subcategory}` : ''}</Text>
-                  <Text style={s.flagText}>{it.itemText}</Text>
-                  {Array.isArray(it.images) && it.images.length > 0 && (
-                    <View style={s.thumbRow}>
-                      {it.images.slice(0, 4).map((url, i) => (
-                        <Image key={i} src={url} style={s.thumb} />
-                      ))}
-                    </View>
-                  )}
-                </View>
-              ))}
-            </View>
+          <View>
+            <Text style={[s.section, { color: C.fail }]} minPresenceAhead={90}>
+              Flagged Items ({m.failed.length})
+            </Text>
+            {m.failed.map((it) => (
+              <View key={it.id} style={s.flagItem} wrap={false}>
+                <Text style={s.flagCat}>{it.category}{it.subcategory ? ` · ${it.subcategory}` : ''}</Text>
+                <Text style={s.flagText}>{it.itemText}</Text>
+                {it.note ? <Text style={s.flagNote}>{it.note}</Text> : null}
+                {Array.isArray(it.images) && it.images.length > 0 && (
+                  <View style={s.thumbRow}>
+                    {it.images.slice(0, 4).map((src, i) => (
+                      <Image key={i} src={src} style={s.thumb} />
+                    ))}
+                  </View>
+                )}
+                {it.missingImages > 0 ? (
+                  <Text style={[s.sub, { marginTop: 2 }]}>
+                    {it.missingImages} photo{it.missingImages === 1 ? '' : 's'} unavailable at generation time
+                  </Text>
+                ) : null}
+              </View>
+            ))}
+            <View style={{ marginBottom: 10 }} />
           </View>
         )}
 
-        {/* Full checklist by category */}
+        {/* Full checklist by category. Categories wrap across pages (a
+            category can hold 20+ rows); each row stays whole, and the
+            category header refuses to sit alone at a page bottom. */}
         <Text style={s.section}>Full Checklist</Text>
         {m.categories.map((cat) => (
-          <View key={cat.name} wrap={false}>
-            <Text style={s.catHead}>{cat.name}</Text>
+          <View key={cat.name}>
+            <Text style={s.catHead} minPresenceAhead={60}>{cat.name}</Text>
             {cat.items.map((it, idx) => {
               const r = RESULT[it.result] ?? RESULT.untested;
               return (
-                <View key={it.id} style={[s.row, idx % 2 === 1 ? s.rowZebra : {}]}>
+                <View key={it.id} style={[s.row, idx % 2 === 1 ? s.rowZebra : {}]} wrap={false}>
                   <View style={s.itemText}>
                     <Text>{it.itemText}</Text>
                     {it.subcategory ? <Text style={s.sub}>{it.subcategory}</Text> : null}
+                    {it.note ? <Text style={s.sub}>{it.note}</Text> : null}
                   </View>
                   <Text style={[s.resultTag, { color: r.color }]}>{r.label}</Text>
                 </View>
@@ -166,11 +183,11 @@ export default function InternalReport({ pdi, items }) {
         {/* Accessories */}
         {m.accessories.length > 0 && (
           <View>
-            <Text style={s.section}>Accessories</Text>
+            <Text style={s.section} minPresenceAhead={60}>Accessories</Text>
             {m.accessories.map((it, idx) => {
               const r = ACC_RESULT[it.result] ?? { label: 'UNCHECKED', color: C.untest };
               return (
-                <View key={it.id} style={[s.row, idx % 2 === 1 ? s.rowZebra : {}]}>
+                <View key={it.id} style={[s.row, idx % 2 === 1 ? s.rowZebra : {}]} wrap={false}>
                   <View style={s.itemText}>
                     <Text>{it.itemText}</Text>
                   </View>

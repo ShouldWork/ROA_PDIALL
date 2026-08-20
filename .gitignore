@@ -1,0 +1,4 @@
+# Applies repo-wide; roa-pdi/ carries its own more specific ignores.
+node_modules/
+*.log
+.firebase/
