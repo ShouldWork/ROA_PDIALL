@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Box, Button, Card, CardContent, Typography, Alert, Divider } from '@mui/material';
 import GoogleIcon from '@mui/icons-material/Google';
 import { useAuth } from '../contexts/AuthContext';
+import BrandMark from '../components/BrandMark';
 
 export default function Login() {
   const { user, userProfile, loading, authError, signInWithGoogle } = useAuth();
@@ -27,14 +28,9 @@ export default function Login() {
     >
       <Card sx={{ maxWidth: 400, width: '100%' }}>
         <CardContent sx={{ p: 4 }}>
-          {/* Header */}
-          <Box sx={{ textAlign: 'center', mb: 4 }}>
-            <Typography variant="h4" fontWeight={700} gutterBottom>
-              ROA PDI
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Pre-Delivery Inspection System
-            </Typography>
+          {/* Header — official ROA badge with the product name beneath */}
+          <Box sx={{ display: 'flex', justifyContent: 'center', mb: 4 }}>
+            <BrandMark size={56} centered label="PDI" caption="Pre-Delivery Inspection" />
           </Box>
 
           <Divider sx={{ mb: 3 }} />

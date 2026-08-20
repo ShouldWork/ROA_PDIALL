@@ -2,22 +2,18 @@ import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Box, Typography, Button, Card, CardActionArea, CardContent,
-  Chip, Grid, TextField, InputAdornment, Skeleton, Alert,
-  LinearProgress, Stack, IconButton, CircularProgress,
-  Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions,
-  useTheme,
+  Chip, TextField, InputAdornment, Skeleton, Alert, Stack, useTheme,
 } from '@mui/material';
-import AddIcon           from '@mui/icons-material/Add';
-import SearchIcon        from '@mui/icons-material/Search';
-import AccessTimeIcon    from '@mui/icons-material/AccessTime';
-import PersonIcon        from '@mui/icons-material/Person';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import AddIcon        from '@mui/icons-material/Add';
+import SearchIcon     from '@mui/icons-material/Search';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import PersonIcon     from '@mui/icons-material/Person';
 import { usePDIList }  from '../../hooks/usePDIList';
 import { useAuth }     from '../../contexts/AuthContext';
 import { STATUS_CONFIG, passRateColor } from '../../utils/pdiStatus';
-import { deletePDI }   from '../../services/pdi';
 import { formatDate }  from '../../utils/time';
 import { getMfrChipSx } from '../../utils/manufacturers';
+import { DISPLAY_FONT, MONO_FONT } from '../../theme';
 
 const STATUS_FILTERS = [
   { value: 'all',                label: 'All' },
@@ -34,80 +30,127 @@ const MFR_FILTERS = [
   { value: 'MDC',   label: 'MDC' },
 ];
 
-// L5: extracted from inline IIFE so JSX stays readable
+// The queue is grouped by state (Bay Board direction): what's being worked
+// right now, what's waiting, what's finished. Grouping is the structure, so
+// status needs no reading to find.
+const QUEUE_GROUPS = [
+  { key: 'active',   label: 'In the bay',       statuses: ['in_progress', 'paused'] },
+  { key: 'waiting',  label: 'Waiting to start', statuses: ['not_started'] },
+  { key: 'finished', label: 'Finished',         statuses: ['completed', 'unable_to_complete'] },
+];
+
+/**
+ * Honest split progress: pass in green, fail in red, the unevaluated
+ * remainder stays neutral track. Two numbers beat one percent for the
+ * service writer: how far along, and is anything failing.
+ */
 function PDIProgress({ summary: s, isDark }) {
   if (!s || s.total === 0) return null;
-  const evaluated   = (s.pass ?? 0) + (s.fail ?? 0) + (s.not_applicable ?? 0);
-  const progressPct = Math.round((evaluated / s.total) * 100);
-  const passRate    = evaluated > 0 ? Math.round((s.pass / evaluated) * 100) : 0;
+  const pass      = s.pass ?? 0;
+  const fail      = s.fail ?? 0;
+  const evaluated = pass + fail + (s.not_applicable ?? 0);
+  const passRate  = evaluated > 0 ? Math.round((pass / evaluated) * 100) : 0;
   return (
     <Box>
       <Stack direction="row" justifyContent="space-between" mb={0.5}>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ fontFamily: MONO_FONT, fontSize: 11.5 }} color="text.secondary">
           {evaluated} / {s.total} evaluated
         </Typography>
-        {/* A pass rate only exists once something has been evaluated; a
-            red "0% pass" on an untouched PDI is a false alarm. */}
         {evaluated > 0 && (
-          <Typography variant="caption" fontWeight={600} sx={{ color: passRateColor(passRate, isDark) }}>
-            {passRate}% pass
+          <Typography variant="caption" sx={{ fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: 600, color: passRateColor(passRate, isDark) }}>
+            {fail > 0 ? `${fail} fail · ` : ''}{passRate}% pass
           </Typography>
         )}
       </Stack>
-      <LinearProgress
-        variant="determinate"
-        value={progressPct}
-        sx={{ height: 6, borderRadius: 3 }}
-      />
+      <Box sx={{ display: 'flex', height: 6, borderRadius: 3, overflow: 'hidden', bgcolor: 'divider' }}>
+        {pass > 0 && <Box sx={{ width: `${(pass / s.total) * 100}%`, bgcolor: 'success.main' }} />}
+        {fail > 0 && <Box sx={{ width: `${(fail / s.total) * 100}%`, bgcolor: 'error.main' }} />}
+      </Box>
     </Box>
   );
 }
 
-function StatCard({ label, value, color }) {
+/** One hairline row of numbers instead of four cards. */
+function StatSpine({ stats }) {
+  const cells = [
+    { value: stats.total,      label: 'total' },
+    { value: stats.inProgress, label: 'in progress' },
+    { value: stats.paused,     label: 'paused' },
+    { value: stats.completed,  label: 'completed' },
+  ];
   return (
-    <Card sx={{ height: '100%' }}>
-      <CardContent sx={{ pb: '16px !important' }}>
-        <Typography variant="h4" fontWeight={700} color={color ?? 'text.primary'}>
-          {value}
-        </Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
-          {label}
-        </Typography>
-      </CardContent>
-    </Card>
+    <Box sx={{
+      display: 'flex', flexWrap: 'wrap', mb: 3,
+      borderTop: '1px solid', borderBottom: '1px solid', borderColor: 'divider',
+    }}>
+      {cells.map(({ value, label }, i) => (
+        <Box key={label} sx={{
+          display: 'flex', alignItems: 'baseline', gap: 1,
+          py: 1.25,
+          pr: { xs: 2, sm: 2.75 }, mr: { xs: 2, sm: 2.75 },
+          // Dividers only where the row can't wrap; a wrapped spine with a
+          // dangling divider reads broken on a phone.
+          borderRight: { xs: 'none', md: i < cells.length - 1 ? '1px solid' : 'none' },
+          borderColor: { md: 'divider' },
+        }}>
+          <Typography sx={{ fontFamily: MONO_FONT, fontSize: 19, fontWeight: 600, lineHeight: 1 }}>
+            {value}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ fontSize: 12.5 }}>
+            {label}
+          </Typography>
+        </Box>
+      ))}
+    </Box>
   );
 }
 
-function PDICard({ pdi, onClick, isDark, canDelete, onDelete }) {
+function GroupHeader({ label, count }) {
+  return (
+    <Stack direction="row" alignItems="center" gap={1.5} sx={{ mt: 3, mb: 1.25, '&:first-of-type': { mt: 0 } }}>
+      <Typography sx={{
+        fontFamily: DISPLAY_FONT, fontWeight: 600, fontSize: 15,
+        letterSpacing: 1.2, textTransform: 'uppercase', color: 'text.secondary',
+      }}>
+        {label}
+      </Typography>
+      <Typography sx={{ fontFamily: MONO_FONT, fontSize: 12.5, color: 'text.disabled' }}>
+        {count}
+      </Typography>
+      <Box sx={{ flex: 1, height: '1px', bgcolor: 'divider' }} />
+    </Stack>
+  );
+}
+
+function PDICard({ pdi, onClick, isDark }) {
   const cfg     = STATUS_CONFIG[pdi.status] ?? STATUS_CONFIG.not_started;
-  const isCombo = pdi.status !== 'not_started';
+  const started = pdi.status !== 'not_started';
 
   return (
-    <Card sx={{ mb: 1.5, position: 'relative' }}>
-      <CardActionArea onClick={onClick} sx={{ p: 0 }}>
-        <CardContent sx={{ pr: canDelete ? 5 : undefined }}>
-          {/* Top row */}
-          <Stack direction="row" alignItems="center" justifyContent="space-between" mb={0.5}>
-            <Typography variant="subtitle1" fontWeight={700}>
-              {pdi.repairOrderNumber}
-            </Typography>
-            <Stack direction="row" spacing={0.75}>
+    <Card sx={{ mb: 1.25 }}>
+      <CardActionArea onClick={onClick}>
+        <CardContent sx={{ py: 1.75, '&:last-child': { pb: 1.75 } }}>
+          <Stack direction="row" alignItems="center" justifyContent="space-between" mb={0.75}>
+            <Stack direction="row" alignItems="baseline" gap={1.25}>
+              <Typography sx={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 24, lineHeight: 1 }}>
+                {pdi.repairOrderNumber}
+              </Typography>
               <Chip
                 label={pdi.manufacturer}
                 size="small"
-                sx={{ fontWeight: 600, fontSize: 11, ...getMfrChipSx(pdi.manufacturer, isDark) }}
-              />
-              <Chip
-                label={cfg.label}
-                size="small"
-                color={cfg.chipColor}
-                sx={{ fontWeight: 500, fontSize: 11 }}
+                sx={{ fontWeight: 600, fontSize: 11, height: 20, ...getMfrChipSx(pdi.manufacturer, isDark) }}
               />
             </Stack>
+            <Chip
+              label={cfg.label}
+              size="small"
+              color={cfg.chipColor}
+              variant={pdi.status === 'not_started' ? 'outlined' : 'filled'}
+              sx={{ fontWeight: 600, fontSize: 11.5 }}
+            />
           </Stack>
 
-          {/* Meta row */}
-          <Stack direction="row" spacing={2} mb={isCombo ? 1.5 : 0}>
+          <Stack direction="row" spacing={2} mb={started ? 1.5 : 0}>
             {pdi.technicianName && (
               <Stack direction="row" alignItems="center" spacing={0.5}>
                 <PersonIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
@@ -124,26 +167,10 @@ function PDICard({ pdi, onClick, isDark, canDelete, onDelete }) {
             </Stack>
           </Stack>
 
-          {/* Progress — only once items have been evaluated */}
-          <PDIProgress summary={pdi.progressSummary} isDark={isDark} />
+          {/* Progress — only once the inspection has actually started */}
+          {started && <PDIProgress summary={pdi.progressSummary} isDark={isDark} />}
         </CardContent>
       </CardActionArea>
-      {canDelete && (
-        <IconButton
-          aria-label={`Delete ${pdi.repairOrderNumber}`}
-          size="small"
-          onClick={() => onDelete(pdi)}
-          sx={{
-            position: 'absolute',
-            top: 6,
-            right: 6,
-            color: 'text.secondary',
-            '&:hover': { color: 'error.main' },
-          }}
-        >
-          <DeleteOutlineIcon fontSize="small" />
-        </IconButton>
-      )}
     </Card>
   );
 }
@@ -157,25 +184,8 @@ export default function Dashboard() {
   const [search,       setSearch]       = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [mfrFilter,    setMfrFilter]    = useState('all');
-  const [pdiToDelete,  setPdiToDelete]  = useState(null);
-  const [deleting,     setDeleting]     = useState(false);
-  const [deleteError,  setDeleteError]  = useState('');
 
   const canCreate = isAdmin || isServiceWriter;
-
-  async function handleDelete() {
-    if (!pdiToDelete) return;
-    setDeleting(true);
-    setDeleteError('');
-    try {
-      await deletePDI(pdiToDelete.id);
-      setPdiToDelete(null); // the live list listener removes the card
-    } catch (err) {
-      setDeleteError(err.message || 'Delete failed. Please try again.');
-    } finally {
-      setDeleting(false);
-    }
-  }
 
   const filtered = useMemo(() => {
     return pdis.filter((p) => {
@@ -185,6 +195,13 @@ export default function Dashboard() {
       return true;
     });
   }, [pdis, search, statusFilter, mfrFilter]);
+
+  const groups = useMemo(
+    () => QUEUE_GROUPS
+      .map((g) => ({ ...g, pdis: filtered.filter((p) => g.statuses.includes(p.status)) }))
+      .filter((g) => g.pdis.length > 0),
+    [filtered],
+  );
 
   // Stat counts
   const stats = useMemo(() => ({
@@ -197,7 +214,7 @@ export default function Dashboard() {
   return (
     <Box>
       {/* Page header */}
-      <Stack direction="row" alignItems="center" justifyContent="space-between" mb={3}>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2.5}>
         <Box>
           <Typography variant="h5">Dashboard</Typography>
           <Typography variant="body2" color="text.secondary">
@@ -216,75 +233,56 @@ export default function Dashboard() {
         )}
       </Stack>
 
-      {/* Stat cards — admin/SW only */}
-      {canCreate && (
-        <Grid container spacing={2} mb={3}>
-          <Grid item xs={6} sm={3}>
-            <StatCard label="Total PDIs"  value={stats.total}      />
-          </Grid>
-          <Grid item xs={6} sm={3}>
-            <StatCard label="In Progress" value={stats.inProgress} color="primary.main" />
-          </Grid>
-          <Grid item xs={6} sm={3}>
-            <StatCard label="Paused"      value={stats.paused}     color="paused.main" />
-          </Grid>
-          <Grid item xs={6} sm={3}>
-            <StatCard label="Completed"   value={stats.completed}  color="success.main" />
-          </Grid>
-        </Grid>
-      )}
+      {/* Stat spine — admin/SW only */}
+      {canCreate && <StatSpine stats={stats} />}
 
-      {/* Search + filters */}
-      <Card sx={{ mb: 2 }}>
-        <CardContent sx={{ pb: '12px !important' }}>
-          <TextField
-            fullWidth
-            size="small"
-            placeholder="Search by RO number…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            inputProps={{ 'aria-label': 'Search by RO number' }}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchIcon fontSize="small" />
-                </InputAdornment>
-              ),
-            }}
-            sx={{ mb: 1.5 }}
-          />
+      {/* Search + filters, inline (no card wrapper needed) */}
+      <Box sx={{ mb: 2.5 }}>
+        <TextField
+          fullWidth
+          size="small"
+          placeholder="Search by RO number…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          inputProps={{ 'aria-label': 'Search by RO number' }}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon fontSize="small" />
+              </InputAdornment>
+            ),
+          }}
+          sx={{ mb: 1.25, maxWidth: 420 }}
+        />
 
-          {/* Status filter chips */}
-          <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mb: 1 }}>
-            {STATUS_FILTERS.map((f) => (
-              <Chip
-                key={f.value}
-                label={f.label}
-                size="small"
-                clickable
-                variant={statusFilter === f.value ? 'filled' : 'outlined'}
-                color={statusFilter === f.value ? 'primary' : 'default'}
-                onClick={() => setStatusFilter(f.value)}
-              />
-            ))}
-          </Box>
+        <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mb: 1 }}>
+          {STATUS_FILTERS.map((f) => (
+            <Chip
+              key={f.value}
+              label={f.label}
+              size="small"
+              clickable
+              variant={statusFilter === f.value ? 'filled' : 'outlined'}
+              color={statusFilter === f.value ? 'primary' : 'default'}
+              onClick={() => setStatusFilter(f.value)}
+            />
+          ))}
+        </Box>
 
-          {/* Manufacturer filter */}
-          <Box sx={{ display: 'flex', gap: 0.75 }}>
-            {MFR_FILTERS.map((f) => (
-              <Chip
-                key={f.value}
-                label={f.label}
-                size="small"
-                clickable
-                variant={mfrFilter === f.value ? 'filled' : 'outlined'}
-                color={mfrFilter === f.value ? 'secondary' : 'default'}
-                onClick={() => setMfrFilter(f.value)}
-              />
-            ))}
-          </Box>
-        </CardContent>
-      </Card>
+        <Box sx={{ display: 'flex', gap: 0.75 }}>
+          {MFR_FILTERS.map((f) => (
+            <Chip
+              key={f.value}
+              label={f.label}
+              size="small"
+              clickable
+              variant={mfrFilter === f.value ? 'filled' : 'outlined'}
+              color={mfrFilter === f.value ? 'primary' : 'default'}
+              onClick={() => setMfrFilter(f.value)}
+            />
+          ))}
+        </Box>
+      </Box>
 
       {/* Error state */}
       {error && (
@@ -297,7 +295,7 @@ export default function Dashboard() {
       {loading && (
         <Box>
           {[1, 2, 3].map((n) => (
-            <Card key={n} sx={{ mb: 1.5 }}>
+            <Card key={n} sx={{ mb: 1.25 }}>
               <CardContent>
                 <Skeleton width="40%" height={24} />
                 <Skeleton width="60%" height={16} sx={{ mt: 0.5 }} />
@@ -308,7 +306,7 @@ export default function Dashboard() {
         </Box>
       )}
 
-      {/* PDI list */}
+      {/* Queue, grouped by state */}
       {!loading && filtered.length === 0 && (
         <Card>
           <CardContent sx={{ textAlign: 'center', py: 4 }}>
@@ -323,46 +321,19 @@ export default function Dashboard() {
         </Card>
       )}
 
-      {!loading && filtered.map((pdi) => (
-        <PDICard
-          key={pdi.id}
-          pdi={pdi}
-          isDark={isDark}
-          onClick={() => navigate(`/pdi/${pdi.id}`)}
-          canDelete={isAdmin}
-          onDelete={setPdiToDelete}
-        />
+      {!loading && groups.map((g) => (
+        <Box key={g.key}>
+          <GroupHeader label={g.label} count={g.pdis.length} />
+          {g.pdis.map((pdi) => (
+            <PDICard
+              key={pdi.id}
+              pdi={pdi}
+              isDark={isDark}
+              onClick={() => navigate(`/pdi/${pdi.id}`)}
+            />
+          ))}
+        </Box>
       ))}
-
-      {/* Delete confirmation — admin only */}
-      <Dialog open={Boolean(pdiToDelete)} onClose={() => !deleting && setPdiToDelete(null)}>
-        <DialogTitle>Delete this PDI?</DialogTitle>
-        <DialogContent>
-          <DialogContentText component="div">
-            RO {pdiToDelete?.repairOrderNumber} and all of its items, photos, and reports
-            will be permanently deleted.
-            {pdiToDelete?.status === 'completed' && ' Its contribution to analytics will also be reversed.'}
-            {' '}This cannot be undone.
-          </DialogContentText>
-          {deleteError && (
-            <Alert severity="error" sx={{ mt: 2 }}>{deleteError}</Alert>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setPdiToDelete(null)} disabled={deleting}>
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            color="error"
-            onClick={handleDelete}
-            disabled={deleting}
-            startIcon={deleting ? <CircularProgress size={14} color="inherit" /> : null}
-          >
-            {deleting ? 'Deleting…' : 'Delete PDI'}
-          </Button>
-        </DialogActions>
-      </Dialog>
     </Box>
   );
 }

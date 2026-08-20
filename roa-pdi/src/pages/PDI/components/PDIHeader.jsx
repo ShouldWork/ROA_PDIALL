@@ -11,6 +11,7 @@ import {
 } from '../../../utils/pdiStatus';
 import { computeElapsed, formatElapsed } from '../../../utils/time';
 import { getMfrChipSx } from '../../../utils/manufacturers';
+import { DISPLAY_FONT, MONO_FONT } from '../../../theme';
 
 export default function PDIHeader({ pdi, items, transitions = [], onTransition, transitioning, canDelete, onDelete }) {
   const [anchorEl,  setAnchorEl]  = useState(null);
@@ -64,7 +65,7 @@ export default function PDIHeader({ pdi, items, transitions = [], onTransition, 
         mb={1.5}
       >
         <Box>
-          <Typography variant="h6" fontWeight={700} lineHeight={1.2}>
+          <Typography sx={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 30, lineHeight: 1 }}>
             {pdi?.repairOrderNumber}
           </Typography>
           <Stack direction="row" spacing={0.75} mt={0.5} flexWrap="wrap">
@@ -85,7 +86,7 @@ export default function PDIHeader({ pdi, items, transitions = [], onTransition, 
         {/* Timer */}
         <Stack direction="row" alignItems="center" spacing={0.5}>
           <TimerIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-          <Typography variant="h6" fontWeight={700} fontFamily="monospace" color="text.secondary">
+          <Typography variant="h6" fontWeight={600} sx={{ fontFamily: MONO_FONT }} color="text.secondary">
             {formatElapsed(elapsed)}
           </Typography>
         </Stack>

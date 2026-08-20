@@ -1,32 +1,83 @@
 import { createTheme } from '@mui/material/styles';
 
-// Amber accent — same in both themes
-const AMBER       = '#F59E0B';
-const AMBER_DARK  = '#D97706';
+/**
+ * "Trailhead" theme — the shared ROA internal-tools language, adapted for
+ * the shop. Warm tinted neutrals carry the surface (never pure white or
+ * black), one steel-blue operator accent carries actions and selection, and
+ * pass/fail/paused status colors are a separate semantic axis. Flat by
+ * default: depth is a tonal step plus a 1px border, not a shadow.
+ *
+ * Direction approved 2026-08-20 ("A+C mix"): this palette and rail on the
+ * desk, with the status-grouped queue and glove-sized technician controls
+ * from the Bay Board direction.
+ */
 
-// Paused status — a cool slate, deliberately NOT amber. `in_progress` owns the
-// primary amber; paused must never read as the same state at a glance (the app
-// principle is "status is the first thing the eye finds"). `warning` stays amber
-// for genuine warnings (fail rate, pending), so paused gets its own token.
-const SLATE       = '#475569';
-const SLATE_DARK  = '#94A3B8';
+// Operator accent — actions, active nav, links, focus. Cool steel blue.
+const OPERATOR       = '#3D6B8E';
+const OPERATOR_DARK  = '#315876';
+const OPERATOR_LIGHT = '#6E94B3';
+// Dark-mode equivalents (lighter so they carry on dark ground).
+const OPERATOR_ON_DARK       = '#7FA7C9';
+const OPERATOR_ON_DARK_STRONG = '#9DBFDA';
 
-// Nav is always dark regardless of the user's light/dark preference.
-// Export as constants so AppShell can reference the same values.
-export const NAV_BG        = '#0B0C0F';
-export const NAV_BORDER    = '#1E2028';
-export const NAV_TEXT      = 'rgba(255,255,255,0.55)';
-export const NAV_TEXT_ACTIVE = '#FFFFFF';
-export const NAV_ACTIVE_BG = 'rgba(245,158,11,0.10)';
-export const NAV_ACCENT    = AMBER;
+// Paused status — a cool slate, deliberately NOT the accent and NOT amber.
+// Status is the first thing the eye finds; paused must never read as
+// in-progress or as a warning at a glance.
+const SLATE      = '#64748B';
+const SLATE_DARK = '#94A3B8';
+
+// Warm neutral ramps. Light mode is warm paper; dark mode is the same hue
+// family taken down, not an inverted gray.
+const L = {
+  bg:        '#F7F5F1',
+  paper:     '#FDFCFA',
+  deep:      '#EFECE6',
+  divider:   '#E0DBD1',
+  border:    '#CFC9BD',
+  ink:       '#262421',
+  secondary: '#5F594E',
+  disabled:  '#A39D90',
+};
+const D = {
+  bg:        '#191713',
+  paper:     '#211E19',
+  deep:      '#2A2620',
+  divider:   '#35312A',
+  border:    '#4A4438',
+  ink:       '#ECE8E0',
+  secondary: '#A79F91',
+  disabled:  '#6E6759',
+};
+
+/**
+ * Rail / shell colors per mode. The nav follows the theme now (the old
+ * always-dark nav went out with the amber palette). AppShell reads these
+ * instead of hardcoding.
+ */
+export function railColors(isDark) {
+  const n = isDark ? D : L;
+  return {
+    bg:        n.deep,
+    border:    n.divider,
+    text:      n.secondary,
+    textActive: n.ink,
+    activeBg:  isDark ? '#332F27' : '#E4E0D7',
+    accent:    isDark ? OPERATOR_ON_DARK : OPERATOR,
+  };
+}
+
+/** Display face for RO numbers and section labels; falls back to the sans. */
+export const DISPLAY_FONT = '"Rajdhani", "Inter", "Segoe UI", sans-serif';
+/** Mono for counts, fractions, and anything that should align in columns. */
+export const MONO_FONT = '"JetBrains Mono", ui-monospace, Consolas, monospace';
 
 function components(isDark) {
-  const border = isDark ? '#272A33' : '#E4E4E7';
+  const n = isDark ? D : L;
   return {
     MuiButton: {
       defaultProps:   { disableElevation: true },
       styleOverrides: {
-        root:      { borderRadius: 2, textTransform: 'none', fontWeight: 600, letterSpacing: 0.2 },
+        root:      { borderRadius: 6, textTransform: 'none', fontWeight: 600, letterSpacing: 0.1 },
         sizeLarge: { padding: '10px 24px', fontSize: '0.9375rem' },
         sizeSmall: { padding: '4px 12px' },
       },
@@ -35,22 +86,22 @@ function components(isDark) {
       defaultProps:   { elevation: 0 },
       styleOverrides: {
         root: {
-          borderRadius: 0,
+          borderRadius: 8,
           boxShadow:    'none',
-          border:       `1px solid ${border}`,
+          border:       `1px solid ${n.divider}`,
           backgroundImage: 'none',
         },
       },
     },
     MuiChip: {
-      styleOverrides: { root: { borderRadius: 2, fontWeight: 500 } },
+      styleOverrides: { root: { borderRadius: 999, fontWeight: 500 } },
     },
     MuiPaper: {
       defaultProps:   { elevation: 0 },
-      styleOverrides: { root: { borderRadius: 0, backgroundImage: 'none' } },
+      styleOverrides: { root: { borderRadius: 8, backgroundImage: 'none' } },
     },
     MuiDialog: {
-      styleOverrides: { paper: { borderRadius: 0 } },
+      styleOverrides: { paper: { borderRadius: 10, border: `1px solid ${n.divider}` } },
     },
     MuiDrawer: {
       styleOverrides: { paper: { borderRadius: 0 } },
@@ -59,10 +110,10 @@ function components(isDark) {
       defaultProps:   { elevation: 0 },
       styleOverrides: {
         root: {
-          borderRadius:    '0 !important',
+          borderRadius:    '8px !important',
           backgroundImage: 'none',
           boxShadow:       'none',
-          border:          `1px solid ${border}`,
+          border:          `1px solid ${n.divider}`,
           '&:not(:last-child)': { borderBottom: 0 },
           '&:before':      { display: 'none' },
           '&.Mui-expanded': { margin: 0 },
@@ -76,11 +127,11 @@ function components(isDark) {
       },
     },
     MuiAlert: {
-      styleOverrides: { root: { borderRadius: 0 } },
+      styleOverrides: { root: { borderRadius: 8 } },
     },
     MuiTab: {
       styleOverrides: {
-        root: { textTransform: 'none', fontWeight: 500, minWidth: 0, letterSpacing: 0.2 },
+        root: { textTransform: 'none', fontWeight: 500, minWidth: 0, letterSpacing: 0.1 },
       },
     },
     MuiLinearProgress: {
@@ -88,89 +139,94 @@ function components(isDark) {
       // of the bar color, which at a glance reads as a full bar: a PDI at
       // 0 of 78 looked identical to one at 78 of 78.
       styleOverrides: {
-        root: { borderRadius: 0, height: 4, backgroundColor: border },
-        bar:  { borderRadius: 0 },
+        root: { borderRadius: 3, height: 6, backgroundColor: n.divider },
+        bar:  { borderRadius: 3 },
       },
     },
     MuiOutlinedInput: {
       styleOverrides: {
         root: {
-          borderRadius: 2,
-          '& .MuiOutlinedInput-notchedOutline': {
-            borderColor: isDark ? '#3A3D4A' : '#D1D5DB',
-          },
+          borderRadius: 6,
+          '& .MuiOutlinedInput-notchedOutline': { borderColor: n.border },
         },
       },
     },
     MuiAutocomplete: {
-      styleOverrides: { paper: { borderRadius: 2 } },
+      styleOverrides: { paper: { borderRadius: 8 } },
     },
     MuiMenu: {
-      styleOverrides: { paper: { borderRadius: 2, border: `1px solid ${border}` } },
+      styleOverrides: { paper: { borderRadius: 8, border: `1px solid ${n.divider}` } },
     },
     MuiFab: {
-      styleOverrides: { root: { borderRadius: 2, boxShadow: 'none' } },
+      styleOverrides: { root: { borderRadius: 8, boxShadow: 'none' } },
     },
     MuiSkeleton: {
-      styleOverrides: { root: { borderRadius: 1 } },
+      styleOverrides: { root: { borderRadius: 4 } },
     },
     MuiTableCell: {
       styleOverrides: {
-        head: { fontWeight: 600, backgroundColor: isDark ? '#111318' : '#F9FAFB', borderColor: border },
-        root: { borderColor: border },
+        head: { fontWeight: 600, backgroundColor: n.deep, borderColor: n.divider },
+        root: { borderColor: n.divider },
       },
     },
     MuiSwitch: {
       styleOverrides: {
-        track: { borderRadius: 2 },
-        thumb: { borderRadius: 1 },
+        track: { borderRadius: 999 },
+        thumb: { borderRadius: 999 },
       },
     },
     MuiBottomNavigation: {
-      styleOverrides: { root: { height: 64 } },
+      styleOverrides: { root: { height: 64, backgroundColor: n.paper } },
     },
   };
 }
 
 export function buildTheme(mode) {
   const isDark = mode === 'dark';
+  const n = isDark ? D : L;
   return createTheme({
     palette: {
       mode,
-      primary:   { main: AMBER, dark: AMBER_DARK, light: '#FCD34D', contrastText: '#000' },
+      primary: isDark
+        ? { main: OPERATOR_ON_DARK, dark: OPERATOR_ON_DARK_STRONG, light: OPERATOR_LIGHT, contrastText: D.bg }
+        : { main: OPERATOR, dark: OPERATOR_DARK, light: OPERATOR_LIGHT, contrastText: '#F7F5F1' },
       secondary: isDark
-        ? { main: '#60A5FA', dark: '#3B82F6', light: '#93C5FD', contrastText: '#000' }
-        : { main: '#2563EB', dark: '#1D4ED8', light: '#60A5FA', contrastText: '#fff' },
-      success:  { main: isDark ? '#22C55E' : '#16A34A', contrastText: '#fff' },
-      error:    { main: isDark ? '#F87171' : '#DC2626', contrastText: '#fff' },
-      warning:  { main: AMBER, dark: AMBER_DARK, contrastText: '#000' },
+        ? { main: '#8FB3D1', dark: '#6E94B3', light: '#B3CCE0', contrastText: D.bg }
+        : { main: '#54799A', dark: '#3D6B8E', light: '#7E9DB8', contrastText: '#fff' },
+      success:  isDark
+        ? { main: '#66B573', dark: '#4E9C5C', light: '#8CCB96', contrastText: '#14210F' }
+        : { main: '#3C8A49', dark: '#2F6E3A', light: '#5FAE6B', contrastText: '#fff' },
+      error:    isDark
+        ? { main: '#DE8580', dark: '#C96560', light: '#EBA5A1', contrastText: '#211311' }
+        : { main: '#C25450', dark: '#A83F3B', light: '#D97873', contrastText: '#fff' },
+      warning:  isDark
+        ? { main: '#CC9A4C', dark: '#B58335', light: '#DBB273', contrastText: '#211B0F' }
+        : { main: '#B07A28', dark: '#93641D', light: '#C6974E', contrastText: '#fff' },
       paused: isDark
-        ? { main: SLATE_DARK, light: '#CBD5E1', dark: '#64748B', contrastText: '#0B0C0F' }
-        : { main: SLATE,      light: '#64748B', dark: '#334155', contrastText: '#FFFFFF' },
-      background: {
-        default: isDark ? '#0D0E12' : '#F4F4F5',
-        paper:   isDark ? '#16181E' : '#FFFFFF',
-      },
-      divider:  isDark ? '#272A33' : '#E4E4E7',
+        ? { main: SLATE_DARK, light: '#CBD5E1', dark: '#64748B', contrastText: '#15181D' }
+        : { main: SLATE,      light: '#94A3B8', dark: '#475569', contrastText: '#FFFFFF' },
+      background: { default: n.bg, paper: n.paper },
+      divider:  n.divider,
       text: {
-        primary:   isDark ? '#EDEDED' : '#111827',
-        secondary: isDark ? '#8B8FA8' : '#6B7280',
-        disabled:  isDark ? '#4B5563' : '#9CA3AF',
+        primary:   n.ink,
+        secondary: n.secondary,
+        disabled:  n.disabled,
       },
       action: {
-        hover:    isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)',
-        selected: isDark ? 'rgba(245,158,11,0.12)'  : 'rgba(245,158,11,0.10)',
+        hover:    isDark ? 'rgba(236,232,224,0.05)' : 'rgba(38,36,33,0.05)',
+        selected: isDark ? 'rgba(127,167,201,0.14)' : 'rgba(61,107,142,0.10)',
       },
     },
     typography: {
       fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
+      h4:       { fontWeight: 700, letterSpacing: -0.4 },
       h5:       { fontWeight: 700, letterSpacing: -0.3 },
       h6:       { fontWeight: 700, letterSpacing: -0.2 },
       subtitle1:{ fontWeight: 600 },
       subtitle2:{ fontWeight: 600 },
       button:   { textTransform: 'none', fontWeight: 600 },
     },
-    shape: { borderRadius: 2 },
+    shape: { borderRadius: 6 },
     components: components(isDark),
   });
 }

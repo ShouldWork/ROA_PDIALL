@@ -3,12 +3,11 @@ import {
   Box, Card, CardContent, Typography, Button, Stack, Divider, Alert, TextField,
 } from '@mui/material';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
-import { RESULT_CONFIG } from '../../../utils/pdiStatus';
+import CheckIcon from '@mui/icons-material/Check';
+import CloseIcon from '@mui/icons-material/Close';
 import { updateItemResult, updateItemNote } from '../../../services/pdi';
 import ImageUploadStrip from './ImageUploadStrip';
 import FailDialog from './FailDialog';
-
-const RESULTS = ['pass', 'fail', 'not_applicable', 'untested'];
 
 export default function ItemCard({ pdiId, item, uid, disabled }) {
   const [saving,      setSaving]      = useState(false);
@@ -19,10 +18,14 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
   const [noteSaving,  setNoteSaving]  = useState(false);
 
   async function handleResult(result) {
-    if (disabled || saving || item.result === result) return;
+    if (disabled || saving) return;
+
+    // Tapping the active result clears it back to untested — "untested" is
+    // the default state, not a fourth button.
+    const next = item.result === result ? 'untested' : result;
 
     // Failing requires evidence — collected in the dialog, saved from there.
-    if (result === 'fail') {
+    if (next === 'fail') {
       setFailOpen(true);
       return;
     }
@@ -30,7 +33,7 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
     setSaving(true);
     setError('');
     try {
-      await updateItemResult(pdiId, item.id, result, uid);
+      await updateItemResult(pdiId, item.id, next, uid);
     } catch {
       // H5: surface write failures so the technician knows to retry
       setError('Failed to save. Please try again.');
@@ -57,18 +60,12 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
     }
   }
 
+  const isPass = item.result === 'pass';
+  const isFail = item.result === 'fail';
+  const isNA   = item.result === 'not_applicable';
+
   return (
-    <Card
-      sx={{
-        mb: 1.5,
-        borderLeft: '4px solid',
-        borderLeftColor:
-          item.result === 'pass'             ? 'success.main'
-          : item.result === 'fail'           ? 'error.main'
-          : item.result === 'not_applicable' ? 'grey.400'
-          : 'transparent',
-      }}
-    >
+    <Card sx={{ mb: 1.5 }}>
       <CardContent sx={{ pb: '12px !important' }}>
         {/* Subcategory label */}
         {item.subcategory && (
@@ -86,41 +83,67 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
           {item.itemText}
         </Typography>
 
-        {/* Result buttons */}
-        <Stack direction="row" spacing={1}>
-          {RESULTS.map((result) => {
-            const cfg    = RESULT_CONFIG[result];
-            const active = item.result === result;
-            return (
-              <Button
-                key={result}
-                variant={active ? 'contained' : 'outlined'}
-                size="small"
-                disabled={disabled || saving}
-                onClick={() => handleResult(result)}
-                sx={{
-                  flex: 1,
-                  minHeight: 44,
-                  fontSize: { xs: 12, sm: 13 },
-                  fontWeight: 600,
-                  ...(active && {
-                    bgcolor: cfg.bg,
-                    borderColor: cfg.bg,
-                    color: cfg.text,
-                    '&:hover': { bgcolor: cfg.bg, opacity: 0.9 },
-                    '&.Mui-disabled': { bgcolor: cfg.bg, color: cfg.text, opacity: 0.7 },
-                  }),
-                  ...(!active && {
-                    borderColor: 'divider',
-                    color: 'text.secondary',
-                  }),
-                }}
-              >
-                {cfg.label}
-              </Button>
-            );
-          })}
-        </Stack>
+        {/* Result controls — two big glove-sized buttons, stacked on phones,
+            side by side from 600px up (7-inch tablets and desks). Untested
+            is the default state: tapping the active result clears it. N/A
+            stays available but small; it is the rare case. */}
+        <Box sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+          gap: 1,
+        }}>
+          <Button
+            variant={isPass ? 'contained' : 'outlined'}
+            color="success"
+            disabled={disabled || saving}
+            onClick={() => handleResult('pass')}
+            startIcon={isPass ? <CheckIcon /> : null}
+            sx={{
+              minHeight: { xs: 52, sm: 48 },
+              fontSize: 15.5,
+              fontWeight: 700,
+              ...(!isPass && { borderColor: 'divider', color: 'text.secondary' }),
+              '&.Mui-disabled': isPass
+                ? { bgcolor: 'success.main', color: 'success.contrastText', opacity: 0.65 }
+                : undefined,
+            }}
+          >
+            Pass
+          </Button>
+          <Button
+            variant={isFail ? 'contained' : 'outlined'}
+            color="error"
+            disabled={disabled || saving}
+            onClick={() => handleResult('fail')}
+            startIcon={isFail ? <CloseIcon /> : null}
+            sx={{
+              minHeight: { xs: 52, sm: 48 },
+              fontSize: 15.5,
+              fontWeight: 700,
+              ...(!isFail && { borderColor: 'error.main', color: 'error.main' }),
+              '&.Mui-disabled': isFail
+                ? { bgcolor: 'error.main', color: 'error.contrastText', opacity: 0.65 }
+                : undefined,
+            }}
+          >
+            Fail
+          </Button>
+        </Box>
+        <Button
+          size="small"
+          disabled={disabled || saving}
+          onClick={() => handleResult('not_applicable')}
+          sx={{
+            mt: 0.75,
+            minHeight: 36,
+            px: 1.5,
+            fontWeight: 600,
+            color: isNA ? 'text.primary' : 'text.secondary',
+            bgcolor: isNA ? 'action.selected' : 'transparent',
+          }}
+        >
+          {isNA ? '✓ Not applicable' : 'N/A'}
+        </Button>
 
         {error && (
           <Alert severity="error" sx={{ mt: 1, py: 0, fontSize: 12 }}>{error}</Alert>

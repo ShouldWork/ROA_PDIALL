@@ -17,19 +17,20 @@ import LogoutIcon        from '@mui/icons-material/Logout';
 import { useAuth }       from '../contexts/AuthContext';
 import { useConnection } from '../contexts/ConnectionContext';
 import { useThemeMode }  from '../contexts/ThemeContext';
-import {
-  NAV_BG, NAV_BORDER, NAV_TEXT, NAV_TEXT_ACTIVE,
-  NAV_ACTIVE_BG, NAV_ACCENT,
-} from '../theme';
+import { railColors }    from '../theme';
+import BrandMark         from './BrandMark';
 
 const DRAWER_WIDTH = 220;
 
+// Two zones: the shop floor (daily work) and the office (administration).
+// Technicians only ever match floor items, so they see no group labels on
+// mobile and no office section anywhere.
 const ALL_NAV_ITEMS = [
-  { label: 'Dashboard', Icon: DashboardIcon,    path: '/',                roles: ['admin', 'service_writer', 'technician'] },
-  { label: 'New PDI',   Icon: AssignmentAddIcon, path: '/pdi/new',         roles: ['admin', 'service_writer'] },
-  { label: 'Template',  Icon: ListAltIcon,       path: '/template',        roles: ['admin', 'service_writer'] },
-  { label: 'Users',     Icon: PeopleIcon,        path: '/admin/users',     roles: ['admin'] },
-  { label: 'Analytics', Icon: BarChartIcon,      path: '/admin/analytics', roles: ['admin'] },
+  { label: 'Dashboard', Icon: DashboardIcon,     path: '/',                group: 'Shop floor', roles: ['admin', 'service_writer', 'technician'] },
+  { label: 'New PDI',   Icon: AssignmentAddIcon, path: '/pdi/new',         group: 'Shop floor', roles: ['admin', 'service_writer'] },
+  { label: 'Template',  Icon: ListAltIcon,       path: '/template',        group: 'Office',     roles: ['admin', 'service_writer'] },
+  { label: 'Users',     Icon: PeopleIcon,        path: '/admin/users',     group: 'Office',     roles: ['admin'] },
+  { label: 'Analytics', Icon: BarChartIcon,      path: '/admin/analytics', group: 'Office',     roles: ['admin'] },
 ];
 
 function isActive(itemPath, currentPath) {
@@ -41,6 +42,9 @@ function SideNav({ items, currentPath, navigate, userProfile, logout }) {
   const [anchorEl, setAnchorEl] = useState(null);
   const { online }              = useConnection();
   const { mode, toggleMode }    = useThemeMode();
+  const rail = railColors(mode === 'dark');
+
+  const groups = [...new Set(items.map((i) => i.group))];
 
   return (
     <Drawer
@@ -51,80 +55,77 @@ function SideNav({ items, currentPath, navigate, userProfile, logout }) {
         '& .MuiDrawer-paper': {
           width: DRAWER_WIDTH,
           boxSizing: 'border-box',
-          bgcolor: NAV_BG,
-          borderRight: `1px solid ${NAV_BORDER}`,
+          bgcolor: rail.bg,
+          borderRight: `1px solid ${rail.border}`,
         },
       }}
     >
-      {/* Logo + wordmark */}
-      <Box sx={{ px: 2.5, pt: 2.5, pb: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
-        <Box
-          component="img"
-          src="/icons/i-ROA_icon_192x192.png"
-          alt="ROA"
-          sx={{ width: 36, height: 36, borderRadius: 0, flexShrink: 0 }}
-        />
-        <Box>
-          <Typography variant="subtitle2" sx={{ color: '#fff', fontWeight: 700, lineHeight: 1.1 }}>
-            ROA PDI
-          </Typography>
-          <Typography variant="caption" sx={{ color: NAV_TEXT, textTransform: 'uppercase', letterSpacing: 1.2, fontSize: 10 }}>
-            Shop Manager
-          </Typography>
-        </Box>
+      {/* Official ROA badge + product name */}
+      <Box sx={{ px: 2.5, pt: 2.5, pb: 2 }}>
+        <BrandMark size={34} label="PDI" caption="Shop Manager" />
       </Box>
 
-      <Divider sx={{ borderColor: NAV_BORDER }} />
+      <Divider sx={{ borderColor: rail.border }} />
 
       {/* Offline banner */}
       {!online && (
-        <Box sx={{ px: 2.5, py: 1, display: 'flex', alignItems: 'center', gap: 1, bgcolor: 'rgba(245,158,11,0.08)', borderBottom: `1px solid ${NAV_BORDER}` }}>
-          <WifiOffIcon sx={{ fontSize: 13, color: NAV_ACCENT }} />
-          <Typography variant="caption" sx={{ color: NAV_ACCENT, fontWeight: 500, fontSize: 11 }}>
+        <Box sx={{ px: 2.5, py: 1, display: 'flex', alignItems: 'center', gap: 1, bgcolor: 'action.hover', borderBottom: `1px solid ${rail.border}` }}>
+          <WifiOffIcon sx={{ fontSize: 13, color: 'warning.main' }} />
+          <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 500, fontSize: 11 }}>
             Offline — changes will sync
           </Typography>
         </Box>
       )}
 
-      {/* Nav items */}
-      <List sx={{ pt: 1.5, flex: 1, px: 0 }}>
-        {items.map(({ label, Icon, path }) => {
-          const active = isActive(path, currentPath);
-          return (
-            <ListItem key={path} disablePadding>
-              <ListItemButton
-                onClick={() => navigate(path)}
-                sx={{
-                  pl: 2.5, pr: 2, py: 0.875,
-                  borderLeft: `3px solid ${active ? NAV_ACCENT : 'transparent'}`,
-                  bgcolor: active ? NAV_ACTIVE_BG : 'transparent',
-                  borderRadius: 0,
-                  '&:hover': {
-                    bgcolor: active
-                      ? 'rgba(245,158,11,0.14)'
-                      : 'rgba(255,255,255,0.04)',
-                  },
-                }}
-              >
-                <ListItemIcon sx={{ minWidth: 36, color: active ? NAV_ACCENT : NAV_TEXT }}>
-                  <Icon sx={{ fontSize: 20 }} />
-                </ListItemIcon>
-                <ListItemText
-                  primary={label}
-                  primaryTypographyProps={{
-                    fontSize: 13,
-                    fontWeight: active ? 600 : 400,
-                    color: active ? NAV_TEXT_ACTIVE : NAV_TEXT,
-                    letterSpacing: 0.1,
-                  }}
-                />
-              </ListItemButton>
-            </ListItem>
-          );
-        })}
-      </List>
+      {/* Nav items, grouped */}
+      <Box sx={{ flex: 1, pt: 0.5 }}>
+        {groups.map((group) => (
+          <Box key={group}>
+            <Typography sx={{
+              px: 2.5, pt: 1.75, pb: 0.5, display: 'block',
+              fontSize: 10, fontWeight: 600, letterSpacing: 1.4,
+              textTransform: 'uppercase', color: rail.text, opacity: 0.75,
+            }}>
+              {group}
+            </Typography>
+            <List disablePadding>
+              {items.filter((i) => i.group === group).map((navItem) => {
+                const { label, path } = navItem;
+                const NavIcon = navItem.Icon;
+                const active = isActive(path, currentPath);
+                return (
+                  <ListItem key={path} disablePadding sx={{ px: 1.25, py: 0.25 }}>
+                    <ListItemButton
+                      onClick={() => navigate(path)}
+                      sx={{
+                        pl: 1.5, pr: 1.5, py: 0.75,
+                        borderRadius: 1.5,
+                        bgcolor: active ? rail.activeBg : 'transparent',
+                        '&:hover': { bgcolor: active ? rail.activeBg : 'action.hover' },
+                      }}
+                    >
+                      <ListItemIcon sx={{ minWidth: 34, color: active ? rail.accent : rail.text }}>
+                        <NavIcon sx={{ fontSize: 19 }} />
+                      </ListItemIcon>
+                      <ListItemText
+                        primary={label}
+                        primaryTypographyProps={{
+                          fontSize: 13.5,
+                          fontWeight: active ? 600 : 500,
+                          color: active ? rail.textActive : rail.text,
+                          letterSpacing: 0.1,
+                        }}
+                      />
+                    </ListItemButton>
+                  </ListItem>
+                );
+              })}
+            </List>
+          </Box>
+        ))}
+      </Box>
 
-      <Divider sx={{ borderColor: NAV_BORDER }} />
+      <Divider sx={{ borderColor: rail.border }} />
 
       {/* User row */}
       <Box
@@ -133,20 +134,20 @@ function SideNav({ items, currentPath, navigate, userProfile, logout }) {
           px: 2, py: 1.5,
           display: 'flex', alignItems: 'center', gap: 1.5,
           cursor: 'pointer',
-          '&:hover': { bgcolor: 'rgba(255,255,255,0.04)' },
+          '&:hover': { bgcolor: 'action.hover' },
         }}
       >
-        <Avatar src={userProfile?.photoURL} sx={{ width: 30, height: 30, fontSize: 12, borderRadius: 1 }}>
+        <Avatar src={userProfile?.photoURL} sx={{ width: 30, height: 30, fontSize: 12, borderRadius: 1.5 }}>
           {userProfile?.displayName?.[0]}
         </Avatar>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography variant="body2" sx={{
-            color: '#fff', fontWeight: 500, fontSize: 13, lineHeight: 1.3,
+            color: rail.textActive, fontWeight: 500, fontSize: 13, lineHeight: 1.3,
             whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
           }}>
             {userProfile?.displayName}
           </Typography>
-          <Typography variant="caption" sx={{ color: NAV_TEXT, textTransform: 'capitalize', fontSize: 11 }}>
+          <Typography variant="caption" sx={{ color: rail.text, textTransform: 'capitalize', fontSize: 11 }}>
             {userProfile?.role?.replace('_', ' ')}
           </Typography>
         </Box>
@@ -178,6 +179,7 @@ function MobileShell({ items, currentPath, navigate, userProfile, logout, childr
   const { online }           = useConnection();
   const { mode, toggleMode } = useThemeMode();
   const [anchorEl, setAnchorEl] = useState(null);
+  const rail = railColors(mode === 'dark');
 
   const activePath = items.find((i) => isActive(i.path, currentPath))?.path ?? false;
 
@@ -186,32 +188,21 @@ function MobileShell({ items, currentPath, navigate, userProfile, logout, childr
       <AppBar
         position="sticky"
         elevation={0}
-        sx={{ bgcolor: NAV_BG, borderBottom: `1px solid ${NAV_BORDER}` }}
+        sx={{ bgcolor: rail.bg, borderBottom: `1px solid ${rail.border}` }}
       >
         <Toolbar sx={{ minHeight: 52 }}>
           <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Box
-              component="img"
-              src="/icons/i-ROA_icon_192x192.png"
-              alt="ROA"
-              sx={{ width: 28, height: 28, borderRadius: 0, flexShrink: 0 }}
+            <BrandMark
+              size={28}
+              label="PDI"
+              caption={online ? null : 'Offline — will sync'}
             />
-            <Box>
-              <Typography variant="subtitle2" sx={{ color: '#fff', fontWeight: 700, lineHeight: 1 }}>
-                ROA PDI
-              </Typography>
-              {!online && (
-                <Typography variant="caption" sx={{ color: NAV_ACCENT, fontSize: 10 }}>
-                  Offline — syncing when connected
-                </Typography>
-              )}
-            </Box>
           </Box>
 
           <Avatar
             src={userProfile?.photoURL}
             onClick={(e) => setAnchorEl(e.currentTarget)}
-            sx={{ width: 30, height: 30, fontSize: 12, cursor: 'pointer', borderRadius: 1 }}
+            sx={{ width: 30, height: 30, fontSize: 12, cursor: 'pointer', borderRadius: 1.5 }}
           >
             {userProfile?.displayName?.[0]}
           </Avatar>
@@ -240,7 +231,10 @@ function MobileShell({ items, currentPath, navigate, userProfile, logout, childr
         </Toolbar>
       </AppBar>
 
-      <Box sx={{ flex: 1, p: 2, pb: 'calc(72px + env(safe-area-inset-bottom))', overflowY: 'auto' }}>
+      {/* No overflow on this wrapper: the window is the scroller, and an
+          overflow:auto ancestor that never actually scrolls silently breaks
+          position:sticky for everything inside it (the checklist jump bar). */}
+      <Box sx={{ flex: 1, p: 2, pb: 'calc(72px + env(safe-area-inset-bottom))' }}>
         {children}
       </Box>
 
@@ -249,6 +243,7 @@ function MobileShell({ items, currentPath, navigate, userProfile, logout, childr
         sx={{
           position: 'fixed', bottom: 0, left: 0, right: 0,
           borderTop: '1px solid', borderColor: 'divider',
+          borderRadius: 0,
           zIndex: (t) => t.zIndex.appBar,
           paddingBottom: 'env(safe-area-inset-bottom)',
         }}
@@ -258,15 +253,18 @@ function MobileShell({ items, currentPath, navigate, userProfile, logout, childr
           onChange={(_, path) => navigate(path)}
           showLabels
         >
-          {items.map(({ label, Icon, path }) => (
-            <BottomNavigationAction
-              key={path}
-              label={label}
-              value={path}
-              icon={<Icon />}
-              sx={{ '&.Mui-selected': { color: 'primary.main' }, minWidth: 0, fontSize: 11 }}
-            />
-          ))}
+          {items.map((navItem) => {
+            const NavIcon = navItem.Icon;
+            return (
+              <BottomNavigationAction
+                key={navItem.path}
+                label={navItem.label}
+                value={navItem.path}
+                icon={<NavIcon />}
+                sx={{ '&.Mui-selected': { color: 'primary.main' }, minWidth: 0, fontSize: 11 }}
+              />
+            );
+          })}
         </BottomNavigation>
       </Paper>
     </Box>
