@@ -29,6 +29,22 @@ The shop currently sells two RV brands: **PAUSE** and **MDC**. Each PDI is tagge
 - **Voice:** active, present-tense, second-person where it makes sense ("Pick a manufacturer," "No PDIs assigned to you yet"). Never "We" speaking on behalf of the app. Never apologies for empty states.
 - **No emoji in product copy.** Status is communicated by chip color, position, and weight, not by symbols.
 
+## Language
+
+The app is bilingual: English and neutral Latin American Spanish (es-419,
+with Peruvian shop vocabulary), because most technicians are native Spanish
+speakers. The toggle lives in the user menu and persists per device.
+
+- **UI chrome** is fully translated via react-i18next (`src/i18n/index.js`).
+  Every user-facing string added to the app gets both languages.
+- **Checklist content** is data: template items carry display-only
+  `itemText_es` / `category_es` / `subcategory_es` fields, copied onto PDI
+  items at creation, edited in the Template page's Spanish field. Missing
+  translations fall back to English and are flagged in the Template list.
+- **English stays canonical** everywhere it is load-bearing: grouping keys,
+  analytics, and both PDF reports always use the base fields.
+- Technician-written notes stay in whatever language they were written.
+
 ## Visual language: Trailhead (adopted 2026-08-20)
 
 The app shares one design language with the other ROA internal tools (the
@@ -63,11 +79,18 @@ cards) is retired; do not reintroduce it. Tokens live in `src/theme/index.js`.
   that looks full), and a pass rate is never shown before anything has
   been evaluated.
 - **Structure over chrome:** the dashboard is a stat spine (one hairline
-  row of mono numbers, never a row of identical KPI cards) above a queue
-  grouped by state (In the bay / Waiting to start / Finished). The PDI
-  checklist is one continuous list; categories are section headers, not
-  tabs, with a sticky jump bar, a bottom-sheet section picker, and a
-  Remaining filter for random access.
+  row of mono numbers, never a row of identical KPI cards; stats click to
+  filter) above a queue of status-tinted cards grouped by state (In the
+  bay / Waiting to start / Finished), with filters in one dropdown. On
+  phones the PDI checklist is one continuous list with a sticky jump bar,
+  bottom-sheet section picker, and Remaining filter; on desks it is a
+  multi-column masonry of collapsible section cards (blue-tinted headers,
+  divider rows) with result filter and sort selects, and an active filter
+  combines matches into a single card. Reports on completed PDIs are
+  floating square icon buttons, not a panel.
+- **Motion is feedback:** 150–250ms ease-out, opacity/transform/color
+  only, honoring prefers-reduced-motion. Containers fade-rise when a
+  filter swaps their contents; status tints ease when state changes live.
 - **Glove-first controls:** on the technician surfaces, primary actions
   are two large Pass/Fail buttons (52px+ targets, stacked on phones,
   side by side from 600px). Untested is the cleared default state, not a

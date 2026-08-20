@@ -1,140 +1,81 @@
 # ROA PDI App — Handoff Document
 
-**Last updated:** 2026-06-29
-**Prepared for:** continuing work in Claude Terminal (Claude Code CLI)
-**Repo root:** `roa_pdiall/`
-**App root:** `roa_pdiall/roa-pdi/`
+**Last updated:** 2026-08-20
+**Repo root:** `roa_pdiall/` · **App root:** `roa_pdiall/roa-pdi/`
+**Hosting:** https://roa-shop-manager.web.app (Firebase project `roa-delivery`, SHARED with other ROA apps)
 
----
+## What this is
 
-## 1. What this project is
+Digital Pre-Delivery Inspection tool for the service shop. Service writers
+create a PDI against a repair order and manufacturer (PAUSE / MDC); the
+template stamps in the checklist; the assigned technician works it on a
+phone in the bay (pass / fail / N/A, photos as warranty evidence, required
+note + photo on every fail); admins manage the template, users, and the
+failure-rate analytics. PDF reports (customer + internal) generate
+client-side and upload to Storage.
 
-The ROA PDI app is the digital Pre-Delivery Inspection tool for the service shop. A Sales Coach or Admin creates a PDI tied to a repair order number and manufacturer, the system stamps it with a template of inspection items, and the assigned technician works through the checklist (phone or tablet), marking each item pass, fail, not applicable, or untested, and attaching photos. PDIs move through a lifecycle: not started, in progress, paused, completed, or unable to complete, with elapsed time tracked per inspection.
+## Tech
 
-### Tech stack
-- React 19 + Vite 8, Material UI 7, React Router 7
-- Firebase: Firestore (database), Auth (Google, locked to rvsofamerica.com), Storage (photos and now reports)
-- `@react-pdf/renderer` for report generation
-- `recharts` for analytics (installed, not yet used)
-- PWA, mobile-first, installable
+React 19 + Vite 8 + MUI 7 (JavaScript), react-i18next, Firebase (Firestore,
+Auth locked to rvsofamerica.com, Storage), @react-pdf/renderer, recharts.
+One Cloud Function (`functions/`, codebase `pdi`): `onPdiCompleted` records
+item_stats server-side on completion (idempotent via `itemStatsRecorded`).
 
-### Roles
-- `admin` — full access, user management, template editor, analytics
-- `service_writer` (Sales Coach) — create PDIs, edit, template editor
-- `technician` — work assigned PDIs
+## Current state (all deployed)
 
-New users land inactive until an admin activates them (the Pending page).
+- **Design**: "Trailhead" system shared with the ROA integration dashboard —
+  warm neutrals, steel-blue operator accent, Rajdhani/JetBrains Mono,
+  official ROA badge (`src/components/BrandMark.jsx`). See PRODUCT.md for
+  the full visual language; the old amber-industrial look is retired.
+- **Bilingual**: full UI in English + Latin American Spanish (toggle in the
+  user menu, per-device). Checklist items carry `itemText_es` /
+  `category_es` / `subcategory_es` (display-only; English canonical).
+  Seeded 2026-08-20 by `scripts/seedSpanishTemplate.mjs`; translations are
+  machine-authored and PENDING BILINGUAL REVIEW — fix any line in the
+  Template editor's Spanish field.
+- **Dashboard**: stat spine (clickable, includes fails count), status-tinted
+  card grid grouped by state, filter dropdown, search with `/` shortcut.
+- **PDI detail**: phones keep the continuous glove-first list (jump bar,
+  bottom-sheet picker, Remaining chip). Desks get a multi-column masonry of
+  collapsible section cards, result filter + sort selects (an active filter
+  combines matches into one card), floating square report buttons, pass
+  rate in the header. Progress counters self-heal on open
+  (`reconcileProgressSummary` in services/pdi.js).
+- **Suggestions**: technicians pick category/subcategory from dropdowns
+  (localized labels, English values); admins Approve / Modify & Approve /
+  Reject. Items created via approval have no Spanish text until an admin
+  adds it.
+- **Analytics**: stat spine, sortable table, row click deep-links to the
+  Template editor (`/template?edit=<templateId>`).
+- **Template**: cross-category search, "missing Spanish" chip + per-item
+  badges, Spanish field in the item editor.
 
----
+## Environment and workflows
 
-## 2. Current status
+- `npm run dev` (add `-- --host` to expose on the LAN), `npx eslint <paths>`,
+  `npm run build`, deploy with `firebase deploy --only hosting` (add
+  `,functions` when `functions/` changed).
+- Admin scripts (need `gcloud auth application-default login`):
+  `scripts/dumpTemplate.mjs`, `scripts/fixTemplateText.mjs`,
+  `scripts/seedSpanishTemplate.mjs` — all dry-run by default, `--apply` to
+  write.
+- Firestore/Storage RULES ARE NOT MANAGED IN THIS REPO (shared project;
+  a reference copy + emulator tests live in `.rules-test/`). Storage caps
+  report PDFs at 5 MB — report photos are downscaled to 1200px JPEG before
+  embedding for exactly that reason. Bucket CORS is applied from
+  `roa-pdi/cors.json` via `gsutil cors set`.
 
-### Built and working
-- Auth and role system, domain-locked, with live profile updates and pending-user activation
-- Dashboard with stats, search, status and manufacturer filters
-- New PDI creation (debounced RO-number uniqueness check, template seeding, atomic batch writes)
-- PDI Detail checklist: category tabs, pass/fail/NA per item, image upload, status lifecycle with timer, accessory checklist, suggest-item flow
-- User management table for admins
-- A 14-issue performance and mobile code review, all resolved (see `CODE_REVIEW_LOG.md`)
+## Open items
 
-### Just added (2026-06-29): PDF report generation
-This is the first major feature addition. Both report variants are built.
-
-New files under `roa-pdi/src/reports/`:
-- `fonts.js` — registers brand fonts (Rajdhani + DM Sans) and exposes the grayscale palette. Fonts are bundled locally as static TTFs in `src/assets/fonts/` so generation never depends on a live network fetch.
-- `roaWordmark.js` — the official ROA / RVS OF AMERICA wordmark path, extracted verbatim from the brand asset file (not hand-traced).
-- `ReportLogo.jsx` — renders the wordmark through react-pdf SVG primitives.
-- `reportModel.js` — shapes a PDI plus items into report data, reusing the same progress and grouping logic the live app uses.
-- `InternalReport.jsx` — plain, color-coded for the shop. Flagged items first (with photos), full checklist by category, accessories, timing, pass rate.
-- `CustomerReport.jsx` — brand-styled per ROA standards: grayscale only, Rajdhani headlines, DM Sans body, the wordmark, and ROA vocabulary (Roamer, Experience Center, Sales Coach). Leads with the Roamer's road ahead, stays honest about flagged items.
-
-Wiring:
-- `src/services/reports.js` — generates both PDFs, uploads to Storage at `pdi_reports/{pdiId}/`, writes `reportUrl` and `internalReportUrl` back to the PDI.
-- `src/services/pdi.js` — added `setReportUrls` (also writes `reportGeneratedAt` and `reportGeneratedBy`).
-- `src/pages/PDI/components/ReportPanel.jsx` — UI shown on completed PDIs. Admins, Sales Coaches, and the assigned technician can generate or regenerate. View links swap in automatically through the live listener.
-- `src/pages/PDI/PDIDetail.jsx` — renders the ReportPanel.
-
-### Verification done
-- ESLint passes clean on all new and changed files.
-- The full report module graph bundles with esbuild (`npx esbuild src/services/reports.js --bundle --packages=external --loader:.ttf=dataurl`), confirming imports and syntax are sound.
-
----
-
-## 3. Important constraints and gotchas
-
-### Build and run environment (read first)
-`vite build` and `vite dev` currently CANNOT run on this machine. Vite 8 / rolldown requires Node.js 20.19+ or 22.12+, and the machine is on Node 20.12.2. The Vite CLI crashes in its own `styleText` call before it compiles anything. This is a pre-existing environment issue, not a code problem.
-
-To work around it for code checks without upgrading Node:
-- Syntax and lint: `npx eslint <paths>`
-- Import resolution and bundling: `npx esbuild <entry> --bundle --packages=external --loader:.ttf=dataurl --jsx=automatic --outfile=<tmp>`
-
-To actually run the app and generate a real PDF, upgrade Node to 20.19+ or 22.12+ first.
-
-### Not yet runtime-verified
-Because the app cannot run here, these report behaviors need a real browser test:
-1. The wordmark SVG path rendering inside react-pdf
-2. Font embedding and weight selection
-3. Remote Firebase image loading inside the internal report (a failed image load will reject the whole PDF render)
-4. End-to-end PDF generation and Storage upload
-
----
-
-## 4. Open gaps and follow-ups (prioritized)
-
-1. **Firebase rules are not in the repo at all.** No `firestore.rules`, `storage.rules`, `firebase.json`, or `.firebaserc` is version-controlled. The code is carefully built around security rules (the `assignedTo` denormalization in `pdi.js` exists to satisfy them), so the rules live in the Firebase console but are untracked. This is both a deployment risk and a blocker for the reports feature: the new `pdi_reports/` Storage path needs an authenticated-write rule (same pattern as the existing `pdi_images/` path) or report generation will fail with a permissions error.
-
-2. **Run a real report generation test** once Node is upgraded and the storage rule is in place. Generate on a completed PDI, open both PDFs, confirm the wordmark, fonts, and photos render.
-
-3. **Analytics page is a scaffold.** `src/pages/Admin/Analytics.jsx` just says "Phase 5." Meanwhile `updateItemStats` already collects failure rates per item per manufacturer into an `item_stats` collection, and `recharts` is installed. The data pipeline exists with nothing consuming it.
-
-4. **No tests, no CLAUDE.md.** No test runner is configured and there are no app tests. There is no CLAUDE.md to orient future sessions.
-
-5. **Small bug:** `package.json` has a phantom dependency `"22": "^0.0.0"`, almost certainly a fat-fingered install. Harmless but should be removed.
-
----
-
-## 5. Suggested next steps for the Terminal session
-
-1. Upgrade Node to 20.19+ or 22.12+, then `npm install` and confirm `npm run build` and `npm run dev` both work.
-2. Add the `pdi_reports/` Storage rule and bring all Firebase rules into the repo (`firestore.rules`, `storage.rules`, `firebase.json`). This closes the biggest risk and unblocks reports.
-3. Generate reports on a completed PDI and verify the output in a browser.
-4. Remove the phantom `"22"` dependency from `package.json`.
-5. Then pick up Analytics (Phase 5) using the existing `item_stats` data, and start a test setup plus a CLAUDE.md.
-
----
-
-## 6. Key file map
-
-```
-roa_pdiall/
-  CODE_REVIEW_LOG.md            # prior 14-issue review, all resolved
-  PDI_LIST_ALL.csv              # master template items (seed source)
-  Documents/HANDOFF.md          # this file
-  roa-pdi/
-    package.json                # note phantom "22" dep to remove
-    src/
-      firebase.js               # Firebase init (env-driven)
-      contexts/AuthContext.jsx  # auth + roles
-      services/
-        pdi.js                  # PDI CRUD, status, setReportUrls
-        template.js             # template items + grouping
-        reports.js              # NEW: generate + upload + persist reports
-        imageUpload.js          # photo uploads to pdi_images/
-      reports/                  # NEW: all report generation
-        fonts.js
-        roaWordmark.js
-        ReportLogo.jsx
-        reportModel.js
-        InternalReport.jsx
-        CustomerReport.jsx
-      assets/fonts/             # NEW: bundled Rajdhani + DM Sans TTFs
-      pages/
-        Dashboard/index.jsx
-        PDI/NewPDI.jsx
-        PDI/PDIDetail.jsx       # renders ReportPanel when completed
-        PDI/components/ReportPanel.jsx   # NEW
-        Template/index.jsx
-        Admin/Users.jsx
-        Admin/Analytics.jsx     # scaffold only (Phase 5)
-```
+1. Bilingual review of the 107 seeded Spanish checklist translations.
+2. LAN review access (2026-08-20) is still open: Windows Firewall rule
+   "Vite dev 5174", authorized domain `10.1.10.99` in Firebase Auth, and
+   `http://10.1.10.99:5174` in cors.json — remove all three when desk
+   review ends.
+3. A "Test" PDI (RO "Test") created during review should be deleted from
+   its detail page.
+4. firebase-functions is 6.6.0; v7 upgrade parked (none of the v7.0.0
+   breaking changes touch this codebase; run `functions/test` then deploy
+   functions when picking it up).
+5. Language preference is per-device only; profile-level sync needs the
+   shared project's Firestore rules to allow a `language` self-update.
