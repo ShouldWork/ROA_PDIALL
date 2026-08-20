@@ -104,6 +104,9 @@ function ItemRow({ item, onEdit }) {
             {item.isAccessory && (
               <Chip label="Accessory" size="small" color="secondary" sx={{ fontSize: 10, height: 18 }} />
             )}
+            {!item.itemText_es && (
+              <Chip label="no ES" size="small" color="warning" variant="outlined" sx={{ fontSize: 10, height: 18 }} />
+            )}
             {(item.manufacturers ?? []).map((m) => (
               <Chip
                 key={m}
@@ -161,10 +164,19 @@ function ItemRow({ item, onEdit }) {
  *   onEdit   — (item) => void — opens the ItemFormDrawer for editing
  *   loading  — boolean
  */
-export default function TemplateItemList({ items, onEdit, loading }) {
+export default function TemplateItemList({ items, onEdit, loading, searchTerm = '' }) {
   const [expanded, setExpanded] = useState(false);
 
-  if (loading) return null; // parent shows skeleton
+  // Search cuts across every category (English and Spanish text, category,
+  // subcategory) and flattens the accordions into one match list.
+  const matches = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return null;
+    return items.filter((i) =>
+      [i.itemText, i.itemText_es, i.category, i.subcategory]
+        .some((f) => f && f.toLowerCase().includes(q)),
+    );
+  }, [items, searchTerm]);
 
   // Group by category — memoized so the loop doesn't re-run on every render
   const categoryMap = useMemo(() => {
@@ -175,6 +187,30 @@ export default function TemplateItemList({ items, onEdit, loading }) {
     }
     return map;
   }, [items]);
+
+  if (loading) return null; // parent shows skeleton
+
+  if (matches) {
+    if (matches.length === 0) {
+      return (
+        <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
+          No items match "{searchTerm.trim()}".
+        </Typography>
+      );
+    }
+    return (
+      <Box>
+        {matches.map((item) => (
+          <Box key={item.id}>
+            <Typography variant="caption" color="text.secondary" sx={{ pl: 1.5, fontWeight: 600 }}>
+              {item.category}
+            </Typography>
+            <ItemRow item={item} onEdit={onEdit} />
+          </Box>
+        ))}
+      </Box>
+    );
+  }
 
   if (categoryMap.size === 0) {
     return (

@@ -7,12 +7,14 @@ import {
   Stack, Alert, Avatar, CircularProgress, Dialog, DialogTitle,
   DialogContent, DialogActions, Button,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import SearchIcon    from '@mui/icons-material/Search';
 import CheckIcon     from '@mui/icons-material/Check';
 import BlockIcon     from '@mui/icons-material/Block';
 import EditIcon      from '@mui/icons-material/Edit';
 import { subscribeAllUsers, updateUserRole, updateUserActive, activateUser } from '../../services/users';
 import { formatDate } from '../../utils/time';
+import useSlashFocus from '../../hooks/useSlashFocus';
 
 const ROLES = [
   { value: 'admin',          label: 'Admin' },
@@ -115,8 +117,10 @@ export default function UsersPage() {
   const [users,   setUsers]   = useState([]);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState('');
-  const [search,  setSearch]  = useState('');
-  const [filter,  setFilter]  = useState('all'); // all | pending | active | inactive
+  const [search,     setSearch]     = useState('');
+  const [filter,     setFilter]     = useState('all'); // all | pending | active | inactive
+  const [roleFilter, setRoleFilter] = useState('all'); // all | admin | service_writer | technician
+  const searchRef = useSlashFocus();
   const [saving,  setSaving]  = useState({}); // uid → true while update in-flight
   const [activateTarget, setActivateTarget] = useState(null);
 
@@ -132,12 +136,13 @@ export default function UsersPage() {
     return users.filter((u) => {
       if (search && !u.displayName?.toLowerCase().includes(search.toLowerCase()) &&
                    !u.email?.toLowerCase().includes(search.toLowerCase())) return false;
+      if (roleFilter !== 'all' && u.role !== roleFilter) return false;
       if (filter === 'pending')  return !u.active && !u.role;
       if (filter === 'active')   return u.active === true;
       if (filter === 'inactive') return u.active !== true;
       return true;
     });
-  }, [users, search, filter]);
+  }, [users, search, filter, roleFilter]);
 
   const counts = useMemo(() => ({
     total:    users.length,
@@ -193,6 +198,7 @@ export default function UsersPage() {
             placeholder="Search by name or email…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            inputRef={searchRef}
             InputProps={{
               startAdornment: (
                 <InputAdornment position="start">
@@ -202,7 +208,7 @@ export default function UsersPage() {
             }}
             sx={{ mb: 1.5 }}
           />
-          <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
+          <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mb: 1 }}>
             {FILTER_CHIPS.map((c) => (
               <Chip
                 key={c.value}
@@ -212,6 +218,27 @@ export default function UsersPage() {
                 variant={filter === c.value ? 'filled' : 'outlined'}
                 color={filter === c.value ? 'primary' : 'default'}
                 onClick={() => setFilter(c.value)}
+              />
+            ))}
+          </Box>
+          <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
+            <Chip
+              label="All roles"
+              size="small"
+              clickable
+              variant={roleFilter === 'all' ? 'filled' : 'outlined'}
+              color={roleFilter === 'all' ? 'primary' : 'default'}
+              onClick={() => setRoleFilter('all')}
+            />
+            {ROLES.map((r) => (
+              <Chip
+                key={r.value}
+                label={r.label}
+                size="small"
+                clickable
+                variant={roleFilter === r.value ? 'filled' : 'outlined'}
+                color={roleFilter === r.value ? 'primary' : 'default'}
+                onClick={() => setRoleFilter(r.value)}
               />
             ))}
           </Box>
@@ -235,7 +262,7 @@ export default function UsersPage() {
           <TableContainer>
             <Table size="small">
               <TableHead>
-                <TableRow sx={{ '& th': { fontWeight: 700, bgcolor: 'grey.50' } }}>
+                <TableRow sx={{ '& th': { fontWeight: 700 } }}>
                   <TableCell>User</TableCell>
                   <TableCell>Role</TableCell>
                   <TableCell>Status</TableCell>
@@ -255,7 +282,11 @@ export default function UsersPage() {
                       key={u.id}
                       sx={{
                         '&:last-child td': { border: 0 },
-                        bgcolor: isPending ? '#FFFDE7' : undefined, // H7: warning.50 is not a valid MUI token
+                        // Theme-aware pending tint (the old #FFFDE7 literal
+                        // glowed in dark mode).
+                        bgcolor: isPending
+                          ? (t) => alpha(t.palette.warning.main, t.palette.mode === 'dark' ? 0.10 : 0.08)
+                          : undefined,
                       }}
                     >
                       {/* User */}

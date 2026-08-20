@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Box, Typography, Card, CardContent, Grid, Chip, Stack, Button,
   Skeleton, Alert, Table, TableHead, TableBody, TableRow, TableCell,
-  LinearProgress, useTheme,
+  TableSortLabel, LinearProgress, useTheme,
 } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Cell,
 } from 'recharts';
 import { useItemStats } from '../../hooks/useItemStats';
+import StatSpine from '../../components/StatSpine';
 
 const MFR_FILTERS = [
   { value: 'all',   label: 'All' },
@@ -25,28 +27,35 @@ const TOP_N      = 10;
 // A fail rate at or above this (with adequate sample) is worth attention.
 const FLAG_THRESHOLD = 25;
 
-function StatCard({ label, value, color }) {
-  return (
-    <Card sx={{ height: '100%' }}>
-      <CardContent sx={{ pb: '16px !important' }}>
-        <Typography variant="h4" fontWeight={700} color={color ?? 'text.primary'}>
-          {value}
-        </Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
-          {label}
-        </Typography>
-      </CardContent>
-    </Card>
-  );
-}
-
 const truncate = (s, n = 32) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+// Sortable columns of the items table. Text columns default ascending,
+// numeric ones descending (you sort a failure table to see the worst).
+const SORT_COLUMNS = [
+  { key: 'itemText',       label: 'Item',      numeric: false },
+  { key: 'category',       label: 'Category',  numeric: false },
+  { key: 'totalEvaluated', label: 'Evaluated', numeric: true },
+  { key: 'totalFailed',    label: 'Failed',    numeric: true },
+  { key: 'failRate',       label: 'Fail Rate', numeric: true },
+];
 
 export default function AnalyticsPage() {
   const { rows, loading, error, refresh } = useItemStats();
   const theme = useTheme();
+  const navigate = useNavigate();
 
   const [mfrFilter, setMfrFilter] = useState('all');
+  const [sortKey,   setSortKey]   = useState('failRate');
+  const [sortDir,   setSortDir]   = useState('desc');
+
+  function handleSort(col) {
+    if (sortKey === col.key) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(col.key);
+      setSortDir(col.numeric ? 'desc' : 'asc');
+    }
+  }
 
   const filtered = useMemo(
     () => (mfrFilter === 'all' ? rows : rows.filter((r) => r.manufacturer === mfrFilter)),
@@ -69,20 +78,26 @@ export default function AnalyticsPage() {
     };
   }, [filtered]);
 
-  // Sorted once, descending by fail rate then by volume as the tiebreaker.
-  const ranked = useMemo(
-    () => [...filtered].sort(
-      (a, b) => b.failRate - a.failRate || b.totalEvaluated - a.totalEvaluated,
-    ),
-    [filtered],
-  );
+  // Table order follows the clicked column; volume breaks fail-rate ties.
+  const ranked = useMemo(() => {
+    const dir = sortDir === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      const av = a[sortKey], bv = b[sortKey];
+      const cmp = typeof av === 'number'
+        ? av - bv
+        : String(av ?? '').localeCompare(String(bv ?? ''));
+      return (cmp * dir) || (b.totalEvaluated - a.totalEvaluated);
+    });
+  }, [filtered, sortKey, sortDir]);
 
+  // The chart always ranks by fail rate regardless of table sorting.
   const chartData = useMemo(
-    () => ranked
+    () => [...filtered]
+      .sort((a, b) => b.failRate - a.failRate || b.totalEvaluated - a.totalEvaluated)
       .filter((r) => r.totalEvaluated >= MIN_SAMPLE)
       .slice(0, TOP_N)
       .map((r) => ({ id: r.id, name: truncate(r.itemText), failRate: r.failRate, fullName: r.itemText })),
-    [ranked],
+    [filtered],
   );
 
   return (
@@ -146,21 +161,16 @@ export default function AnalyticsPage() {
 
       {!loading && !error && rows.length > 0 && (
         <>
-          {/* Summary cards */}
-          <Grid container spacing={2} mb={3}>
-            <Grid item xs={6} sm={3}>
-              <StatCard label="Items Tracked" value={summary.itemsTracked} />
-            </Grid>
-            <Grid item xs={6} sm={3}>
-              <StatCard label="Evaluations" value={summary.totalEvaluated} />
-            </Grid>
-            <Grid item xs={6} sm={3}>
-              <StatCard label="Overall Fail Rate" value={`${summary.overallFailRate}%`} color="warning.main" />
-            </Grid>
-            <Grid item xs={6} sm={3}>
-              <StatCard label={`Flagged (≥${FLAG_THRESHOLD}%)`} value={summary.flagged} color="error.main" />
-            </Grid>
-          </Grid>
+          {/* Summary spine */}
+          <StatSpine
+            sx={{ mb: 3 }}
+            cells={[
+              { value: summary.itemsTracked,               label: 'items tracked' },
+              { value: summary.totalEvaluated,             label: 'evaluations' },
+              { value: `${summary.overallFailRate}%`,      label: 'overall fail rate', color: 'warning.main' },
+              { value: summary.flagged,                    label: `flagged (≥${FLAG_THRESHOLD}%)`, color: summary.flagged > 0 ? 'error.main' : 'text.disabled' },
+            ]}
+          />
 
           {/* Top failures chart */}
           <Card sx={{ mb: 3 }}>
@@ -228,12 +238,34 @@ export default function AnalyticsPage() {
                 <Table size="small">
                   <TableHead>
                     <TableRow>
-                      <TableCell>Item</TableCell>
-                      <TableCell>Category</TableCell>
+                      {SORT_COLUMNS.slice(0, 2).map((col) => (
+                        <TableCell key={col.key} sortDirection={sortKey === col.key ? sortDir : false}>
+                          <TableSortLabel
+                            active={sortKey === col.key}
+                            direction={sortKey === col.key ? sortDir : 'asc'}
+                            onClick={() => handleSort(col)}
+                          >
+                            {col.label}
+                          </TableSortLabel>
+                        </TableCell>
+                      ))}
                       {mfrFilter === 'all' && <TableCell>Mfr</TableCell>}
-                      <TableCell align="right">Evaluated</TableCell>
-                      <TableCell align="right">Failed</TableCell>
-                      <TableCell align="right" sx={{ minWidth: 120 }}>Fail Rate</TableCell>
+                      {SORT_COLUMNS.slice(2).map((col) => (
+                        <TableCell
+                          key={col.key}
+                          align="right"
+                          sortDirection={sortKey === col.key ? sortDir : false}
+                          sx={col.key === 'failRate' ? { minWidth: 120 } : undefined}
+                        >
+                          <TableSortLabel
+                            active={sortKey === col.key}
+                            direction={sortKey === col.key ? sortDir : 'desc'}
+                            onClick={() => handleSort(col)}
+                          >
+                            {col.label}
+                          </TableSortLabel>
+                        </TableCell>
+                      ))}
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -241,7 +273,13 @@ export default function AnalyticsPage() {
                       const lowSample = r.totalEvaluated < MIN_SAMPLE;
                       const flagged   = !lowSample && r.failRate >= FLAG_THRESHOLD;
                       return (
-                        <TableRow key={r.id} hover>
+                        <TableRow
+                          key={r.id}
+                          hover
+                          onClick={() => r.templateId && navigate(`/template?edit=${r.templateId}`)}
+                          sx={{ cursor: r.templateId ? 'pointer' : 'default' }}
+                          title={r.templateId ? 'Open in Template editor' : undefined}
+                        >
                           <TableCell>{r.itemText}</TableCell>
                           <TableCell>
                             <Typography variant="caption" color="text.secondary">{r.category}</Typography>

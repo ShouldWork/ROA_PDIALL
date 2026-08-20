@@ -12,6 +12,7 @@ import { useTechnicians } from '../../hooks/useActiveUsers';
 import { isRONumberUnique, createPDI } from '../../services/pdi';
 import { fetchTemplateItems }          from '../../services/template';
 import { getMfrChipSx }                from '../../utils/manufacturers';
+import { MONO_FONT }                   from '../../theme';
 
 const MANUFACTURERS = [
   { value: 'PAUSE', label: 'PAUSE', desc: 'Pause Trailers' },
@@ -32,22 +33,57 @@ export default function NewPDI() {
   const [roValid,      setROValid]      = useState(null); // null | true | false
   const [submitting,   setSubmitting]   = useState(false);
   const [submitError,  setSubmitError]  = useState('');
+  // { mfr, items } — fetched when a manufacturer is picked; feeds the
+  // summary panel AND createPDI, so submit costs no second fetch.
+  const [template,     setTemplate]     = useState(null);
 
-  // Debounced RO# uniqueness check
+  // Debounced RO# uniqueness check. All state updates happen inside the
+  // timer callback (react-hooks/set-state-in-effect).
   useEffect(() => {
-    if (!roNumber.trim()) {
-      setROValid(null);
-      return;
-    }
-    setROChecking(true);
-    setROValid(null);
+    const ro = roNumber.trim();
     const timer = setTimeout(async () => {
-      const unique = await isRONumberUnique(roNumber.trim());
+      if (!ro) {
+        setROValid(null);
+        setROChecking(false);
+        return;
+      }
+      setROChecking(true);
+      setROValid(null);
+      const unique = await isRONumberUnique(ro);
       setROValid(unique);
       setROChecking(false);
-    }, 500);
+    }, ro ? 500 : 0);
     return () => clearTimeout(timer);
   }, [roNumber]);
+
+  // Load the chosen manufacturer's template for the summary panel. A stale
+  // template (different mfr) is simply ignored at render time, so no sync
+  // clearing is needed here.
+  useEffect(() => {
+    if (!manufacturer) return undefined;
+    let cancelled = false;
+    fetchTemplateItems(manufacturer)
+      .then((items) => { if (!cancelled) setTemplate({ mfr: manufacturer, items }); })
+      .catch(() => { if (!cancelled) setTemplate({ mfr: manufacturer, items: [] }); });
+    return () => { cancelled = true; };
+  }, [manufacturer]);
+
+  const activeTemplate = template?.mfr === manufacturer ? template : null;
+
+  const templateSummary = (() => {
+    if (!activeTemplate?.items) return null;
+    const byCategory = new Map();
+    let accessories = 0;
+    for (const item of activeTemplate.items) {
+      if (item.isAccessory) { accessories++; continue; }
+      byCategory.set(item.category, (byCategory.get(item.category) ?? 0) + 1);
+    }
+    return {
+      total: activeTemplate.items.length - accessories,
+      accessories,
+      categories: [...byCategory.entries()].sort((a, b) => a[0].localeCompare(b[0])),
+    };
+  })();
 
   function validate() {
     const e = {};
@@ -66,7 +102,9 @@ export default function NewPDI() {
     setSubmitting(true);
     setSubmitError('');
     try {
-      const items = await fetchTemplateItems(manufacturer);
+      const items = activeTemplate?.items?.length
+        ? activeTemplate.items
+        : await fetchTemplateItems(manufacturer);
       const tech  = technicians.find((t) => t.id === assignedTo);
       const pdiId = await createPDI(
         {
@@ -93,7 +131,7 @@ export default function NewPDI() {
   };
 
   return (
-    <Box sx={{ maxWidth: 560, mx: 'auto' }}>
+    <Box sx={{ maxWidth: { xs: 560, md: manufacturer ? 920 : 560 }, mx: 'auto' }}>
       {/* Header */}
       <Stack direction="row" alignItems="center" spacing={1} mb={3}>
         <Button
@@ -116,6 +154,12 @@ export default function NewPDI() {
         <Alert severity="error" sx={{ mb: 2 }}>{submitError}</Alert>
       )}
 
+      <Box sx={{
+        display: 'grid',
+        gridTemplateColumns: { xs: '1fr', md: manufacturer ? 'minmax(0, 560px) minmax(240px, 1fr)' : '1fr' },
+        gap: 2.5,
+        alignItems: 'start',
+      }}>
       <Card>
         <CardContent sx={{ p: 3 }}>
           <form onSubmit={handleSubmit} noValidate>
@@ -211,6 +255,48 @@ export default function NewPDI() {
           </form>
         </CardContent>
       </Card>
+
+      {/* What this PDI will contain — visible once a manufacturer is picked,
+          so the writer knows what they're stamping before they create it. */}
+      {manufacturer && (
+        <Card sx={{ display: { xs: 'none', md: 'block' } }}>
+          <CardContent sx={{ p: 2.5 }}>
+            <Typography variant="subtitle2" fontWeight={700} mb={1}>
+              {manufacturer} checklist
+            </Typography>
+            {!templateSummary ? (
+              <CircularProgress size={18} sx={{ my: 2 }} />
+            ) : (
+              <>
+                <Stack spacing={0.5} mb={1.5}>
+                  {templateSummary.categories.map(([cat, count]) => (
+                    <Stack key={cat} direction="row" justifyContent="space-between" alignItems="baseline">
+                      <Typography variant="body2" color="text.secondary">{cat}</Typography>
+                      <Typography sx={{ fontFamily: MONO_FONT, fontSize: 13 }}>{count}</Typography>
+                    </Stack>
+                  ))}
+                </Stack>
+                <Divider sx={{ mb: 1 }} />
+                <Stack direction="row" justifyContent="space-between" alignItems="baseline">
+                  <Typography variant="body2" fontWeight={600}>Items</Typography>
+                  <Typography sx={{ fontFamily: MONO_FONT, fontSize: 14, fontWeight: 600 }}>
+                    {templateSummary.total}
+                  </Typography>
+                </Stack>
+                {templateSummary.accessories > 0 && (
+                  <Stack direction="row" justifyContent="space-between" alignItems="baseline">
+                    <Typography variant="body2" color="text.secondary">Accessories</Typography>
+                    <Typography sx={{ fontFamily: MONO_FONT, fontSize: 13 }}>
+                      {templateSummary.accessories}
+                    </Typography>
+                  </Stack>
+                )}
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
+      </Box>
     </Box>
   );
 }

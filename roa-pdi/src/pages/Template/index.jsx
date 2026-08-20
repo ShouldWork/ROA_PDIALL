@@ -1,10 +1,13 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Box, Typography, Tabs, Tab, Badge, Button, Skeleton,
-  Alert, Stack, Card, Fab,
+  Alert, Stack, Card, Fab, TextField, InputAdornment, Chip,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import SearchIcon from '@mui/icons-material/Search';
 import { useAuth } from '../../contexts/AuthContext';
+import useSlashFocus from '../../hooks/useSlashFocus';
 import {
   subscribeAllTemplateItems, subscribeSuggestions,
   createTemplateItem, updateTemplateItem,
@@ -28,6 +31,9 @@ export default function TemplatePage() {
   const [activeTab,    setActiveTab]    = useState(0); // 0=PAUSE, 1=MDC, 2=Suggestions
   const [drawerOpen,   setDrawerOpen]   = useState(false);
   const [editingItem,  setEditingItem]  = useState(null); // null = new
+  const [searchTerm,   setSearchTerm]   = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchRef = useSlashFocus();
 
   // Live listeners
   useEffect(() => {
@@ -55,6 +61,27 @@ export default function TemplatePage() {
 
   const openNew  = useCallback(() => { setEditingItem(null); setDrawerOpen(true); }, []);
   const openEdit = useCallback((item) => { setEditingItem(item); setDrawerOpen(true); }, []);
+
+  // Deep link from Analytics: /template?edit=<templateId> opens that item's
+  // editor once the list has loaded, then clears the param.
+  useEffect(() => {
+    const editId = searchParams.get('edit');
+    if (!editId || itemsLoading) return undefined;
+    const target = items.find((i) => i.id === editId || i.templateId === editId);
+    // Deferred so the state updates don't run synchronously inside the
+    // effect body (react-hooks/set-state-in-effect).
+    const id = setTimeout(() => {
+      if (target) openEdit(target);
+      setSearchParams({}, { replace: true });
+    }, 0);
+    return () => clearTimeout(id);
+  }, [searchParams, itemsLoading, items, openEdit, setSearchParams]);
+
+  // Spanish coverage for the active manufacturer tab.
+  const missingEs = useMemo(
+    () => filteredItems.filter((i) => !i.itemText_es).length,
+    [filteredItems],
+  );
 
   const handleSave = useCallback(async (formData) => {
     if (editingItem) {
@@ -133,6 +160,36 @@ export default function TemplatePage() {
         </Tabs>
       </Card>
 
+      {/* Search across every category + Spanish coverage, on the item tabs */}
+      {!isSuggestionsTab && !itemsLoading && (
+        <Stack direction="row" gap={1} alignItems="center" sx={{ mb: 2 }}>
+          <TextField
+            size="small"
+            placeholder="Search items… ( / )"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            inputRef={searchRef}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" />
+                </InputAdornment>
+              ),
+            }}
+            sx={{ maxWidth: 420, flex: 1 }}
+          />
+          {missingEs > 0 && (
+            <Chip
+              label={`${missingEs} missing Spanish`}
+              size="small"
+              color="warning"
+              variant="outlined"
+              sx={{ fontWeight: 600 }}
+            />
+          )}
+        </Stack>
+      )}
+
       {/* Loading skeletons — each tab tracks its own data source */}
       {!isSuggestionsTab && itemsLoading && (
         <Box>
@@ -155,6 +212,7 @@ export default function TemplatePage() {
           items={filteredItems}
           onEdit={openEdit}
           loading={false}
+          searchTerm={searchTerm}
         />
       )}
 
@@ -164,6 +222,7 @@ export default function TemplatePage() {
           suggestions={suggestions}
           loading={false}
           error={suggestionsError}
+          allItems={items}
         />
       )}
 

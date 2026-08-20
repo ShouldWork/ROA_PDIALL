@@ -71,6 +71,22 @@ export const DISPLAY_FONT = '"Rajdhani", "Inter", "Segoe UI", sans-serif';
 /** Mono for counts, fractions, and anything that should align in columns. */
 export const MONO_FONT = '"JetBrains Mono", ui-monospace, Consolas, monospace';
 
+/**
+ * Subtle entrance for list containers when a filter, sort, or view change
+ * swaps their contents (key the container on the filter state to retrigger).
+ * Feedback, not choreography: 180ms, ease-out, opacity + 4px rise only —
+ * never layout properties. Honors prefers-reduced-motion.
+ */
+export const FADE_RISE = {
+  '@keyframes roaFadeRise': {
+    from: { opacity: 0, transform: 'translateY(4px)' },
+    to:   { opacity: 1, transform: 'none' },
+  },
+  '@media (prefers-reduced-motion: no-preference)': {
+    animation: 'roaFadeRise 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+  },
+};
+
 function components(isDark) {
   const n = isDark ? D : L;
   return {
@@ -90,6 +106,9 @@ function components(isDark) {
           boxShadow:    'none',
           border:       `1px solid ${n.divider}`,
           backgroundImage: 'none',
+          // Status tints (dashboard cards) ease rather than snap when a
+          // live listener flips a PDI's state.
+          transition: 'background-color 200ms ease-out, border-color 200ms ease-out',
         },
       },
     },

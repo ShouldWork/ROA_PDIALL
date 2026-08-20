@@ -7,7 +7,7 @@ import TimerIcon      from '@mui/icons-material/Timer';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import {
-  STATUS_CONFIG, TRANSITION_LABELS, getProgressStats,
+  STATUS_CONFIG, TRANSITION_LABELS, getProgressStats, passRateColor,
 } from '../../../utils/pdiStatus';
 import { computeElapsed, formatElapsed } from '../../../utils/time';
 import { getMfrChipSx } from '../../../utils/manufacturers';
@@ -86,12 +86,22 @@ export default function PDIHeader({ pdi, items, transitions = [], onTransition, 
           </Stack>
         </Box>
 
-        {/* Timer */}
-        <Stack direction="row" alignItems="center" spacing={0.5}>
-          <TimerIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-          <Typography variant="h6" fontWeight={600} sx={{ fontFamily: MONO_FONT }} color="text.secondary">
-            {formatElapsed(elapsed)}
-          </Typography>
+        {/* Pass rate + timer — the headline numbers, no report needed */}
+        <Stack direction="row" alignItems="center" spacing={1.5}>
+          {stats.evaluated > 0 && (
+            <Typography sx={{
+              fontFamily: MONO_FONT, fontSize: 19, fontWeight: 600,
+              color: passRateColor(stats.passRate, isDark),
+            }}>
+              {stats.passRate}%
+            </Typography>
+          )}
+          <Stack direction="row" alignItems="center" spacing={0.5}>
+            <TimerIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+            <Typography variant="h6" fontWeight={600} sx={{ fontFamily: MONO_FONT }} color="text.secondary">
+              {formatElapsed(elapsed)}
+            </Typography>
+          </Stack>
         </Stack>
       </Stack>
 

@@ -3,11 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import {
   Box, Typography, Button, Card, CardActionArea, CardContent,
   Chip, TextField, InputAdornment, Skeleton, Alert, Stack, useTheme,
+  Badge, Popover,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import AddIcon        from '@mui/icons-material/Add';
 import SearchIcon     from '@mui/icons-material/Search';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import PersonIcon     from '@mui/icons-material/Person';
+import FilterListIcon from '@mui/icons-material/FilterList';
 import { useTranslation } from 'react-i18next';
 import { usePDIList }  from '../../hooks/usePDIList';
 import { useAuth }     from '../../contexts/AuthContext';
@@ -15,6 +18,9 @@ import { STATUS_CONFIG, passRateColor } from '../../utils/pdiStatus';
 import { formatDate }  from '../../utils/time';
 import { getMfrChipSx } from '../../utils/manufacturers';
 import { DISPLAY_FONT, MONO_FONT } from '../../theme';
+import StatSpine from '../../components/StatSpine';
+import useSlashFocus from '../../hooks/useSlashFocus';
+import { FADE_RISE } from '../../theme';
 
 const STATUS_FILTERS = [
   { value: 'all',                labelKey: 'dashboard.filters.all' },
@@ -73,42 +79,6 @@ function PDIProgress({ summary: s, isDark }) {
   );
 }
 
-/** One hairline row of numbers instead of four cards. */
-function StatSpine({ stats }) {
-  const { t } = useTranslation();
-  const cells = [
-    { value: stats.total,      label: t('dashboard.stats.total') },
-    { value: stats.inProgress, label: t('dashboard.stats.inProgress') },
-    { value: stats.paused,     label: t('dashboard.stats.paused') },
-    { value: stats.completed,  label: t('dashboard.stats.completed') },
-  ];
-  return (
-    <Box sx={{
-      display: 'flex', flexWrap: 'wrap', mb: 3,
-      borderTop: '1px solid', borderBottom: '1px solid', borderColor: 'divider',
-    }}>
-      {cells.map(({ value, label }, i) => (
-        <Box key={label} sx={{
-          display: 'flex', alignItems: 'baseline', gap: 1,
-          py: 1.25,
-          pr: { xs: 2, sm: 2.75 }, mr: { xs: 2, sm: 2.75 },
-          // Dividers only where the row can't wrap; a wrapped spine with a
-          // dangling divider reads broken on a phone.
-          borderRight: { xs: 'none', md: i < cells.length - 1 ? '1px solid' : 'none' },
-          borderColor: { md: 'divider' },
-        }}>
-          <Typography sx={{ fontFamily: MONO_FONT, fontSize: 19, fontWeight: 600, lineHeight: 1 }}>
-            {value}
-          </Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ fontSize: 12.5 }}>
-            {label}
-          </Typography>
-        </Box>
-      ))}
-    </Box>
-  );
-}
-
 function GroupHeader({ label, count }) {
   return (
     <Stack direction="row" alignItems="center" gap={1.5} sx={{ mt: 3, mb: 1.25, '&:first-of-type': { mt: 0 } }}>
@@ -126,15 +96,36 @@ function GroupHeader({ label, count }) {
   );
 }
 
+// Palette slot that tints a card toward its status. not_started stays plain
+// paper: nothing has happened yet, so nothing should be colored.
+const STATUS_TINT = {
+  in_progress:        'primary',
+  paused:             'paused',
+  completed:          'success',
+  unable_to_complete: 'error',
+};
+
 function PDICard({ pdi, onClick, isDark }) {
   const { t } = useTranslation();
+  const theme   = useTheme();
   const cfg     = STATUS_CONFIG[pdi.status] ?? STATUS_CONFIG.not_started;
   const started = pdi.status !== 'not_started';
   const statusKey = STATUS_CONFIG[pdi.status] ? pdi.status : 'not_started';
 
+  const tintSlot  = STATUS_TINT[pdi.status];
+  const tintColor = tintSlot ? theme.palette[tintSlot].main : null;
+
   return (
-    <Card sx={{ mb: 1.25 }}>
-      <CardActionArea onClick={onClick}>
+    <Card sx={{
+      height: '100%',
+      // Subtle status wash: enough to sort the wall of cards by color at a
+      // glance, never enough to fight the text or the status chip.
+      ...(tintColor && {
+        bgcolor: alpha(tintColor, isDark ? 0.09 : 0.05),
+        borderColor: alpha(tintColor, isDark ? 0.38 : 0.28),
+      }),
+    }}>
+      <CardActionArea onClick={onClick} sx={{ height: '100%', alignItems: 'stretch' }}>
         <CardContent sx={{ py: 1.75, '&:last-child': { pb: 1.75 } }}>
           <Stack direction="row" alignItems="center" justifyContent="space-between" mb={0.75}>
             <Stack direction="row" alignItems="baseline" gap={1.25}>
@@ -191,6 +182,9 @@ export default function Dashboard() {
   const [search,       setSearch]       = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [mfrFilter,    setMfrFilter]    = useState('all');
+  const [filterAnchor, setFilterAnchor] = useState(null);
+
+  const activeFilterCount = (statusFilter !== 'all' ? 1 : 0) + (mfrFilter !== 'all' ? 1 : 0);
 
   const canCreate = isAdmin || isServiceWriter;
 
@@ -210,13 +204,30 @@ export default function Dashboard() {
     [filtered],
   );
 
-  // Stat counts
+  // Stat counts. Fails is the number a shop leader actually scans for:
+  // total failed items across every listed PDI.
   const stats = useMemo(() => ({
     total:      pdis.length,
     inProgress: pdis.filter((p) => p.status === 'in_progress').length,
     paused:     pdis.filter((p) => p.status === 'paused').length,
     completed:  pdis.filter((p) => p.status === 'completed').length,
+    fails:      pdis.reduce((sum, p) => sum + (p.progressSummary?.fail ?? 0), 0),
   }), [pdis]);
+
+  const searchRef = useSlashFocus();
+
+  // Clicking a stat applies the matching status filter (clicking it again,
+  // or clicking total, clears it).
+  const statFilter = (value) => () =>
+    setStatusFilter((cur) => (cur === value ? 'all' : value));
+
+  const spineCells = [
+    { value: stats.total,      label: t('dashboard.stats.total'),      onClick: () => setStatusFilter('all') },
+    { value: stats.inProgress, label: t('dashboard.stats.inProgress'), onClick: statFilter('in_progress'), active: statusFilter === 'in_progress' },
+    { value: stats.paused,     label: t('dashboard.stats.paused'),     onClick: statFilter('paused'),      active: statusFilter === 'paused' },
+    { value: stats.completed,  label: t('dashboard.stats.completed'),  onClick: statFilter('completed'),   active: statusFilter === 'completed' },
+    { value: stats.fails,      label: t('dashboard.stats.fails'),      color: stats.fails > 0 ? 'error.main' : 'text.disabled' },
+  ];
 
   return (
     <Box>
@@ -241,16 +252,17 @@ export default function Dashboard() {
       </Stack>
 
       {/* Stat spine — admin/SW only */}
-      {canCreate && <StatSpine stats={stats} />}
+      {canCreate && <StatSpine cells={spineCells} sx={{ mb: 3 }} />}
 
-      {/* Search + filters, inline (no card wrapper needed) */}
-      <Box sx={{ mb: 2.5 }}>
+      {/* Search + a single Filters dropdown (the chip rows live inside it) */}
+      <Stack direction="row" gap={1} sx={{ mb: 2.5 }}>
         <TextField
           fullWidth
           size="small"
           placeholder={t('dashboard.search')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          inputRef={searchRef}
           inputProps={{ 'aria-label': t('dashboard.searchAria') }}
           InputProps={{
             startAdornment: (
@@ -259,10 +271,33 @@ export default function Dashboard() {
               </InputAdornment>
             ),
           }}
-          sx={{ mb: 1.25, maxWidth: 420 }}
+          sx={{ maxWidth: 420 }}
         />
+        <Badge badgeContent={activeFilterCount} color="primary">
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<FilterListIcon />}
+            onClick={(e) => setFilterAnchor(e.currentTarget)}
+            sx={{ minHeight: 40, px: 2, borderColor: 'divider', color: 'text.primary', whiteSpace: 'nowrap' }}
+          >
+            {t('dashboard.filters.button')}
+          </Button>
+        </Badge>
+      </Stack>
 
-        <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mb: 1 }}>
+      <Popover
+        open={Boolean(filterAnchor)}
+        anchorEl={filterAnchor}
+        onClose={() => setFilterAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{ paper: { sx: { p: 2, width: 340, maxWidth: 'calc(100vw - 32px)' } } }}
+      >
+        <Typography sx={{ fontSize: 12, fontWeight: 600, letterSpacing: 0.8, textTransform: 'uppercase', color: 'text.secondary', mb: 0.75 }}>
+          {t('dashboard.filters.status')}
+        </Typography>
+        <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mb: 2 }}>
           {STATUS_FILTERS.map((f) => (
             <Chip
               key={f.value}
@@ -276,7 +311,10 @@ export default function Dashboard() {
           ))}
         </Box>
 
-        <Box sx={{ display: 'flex', gap: 0.75 }}>
+        <Typography sx={{ fontSize: 12, fontWeight: 600, letterSpacing: 0.8, textTransform: 'uppercase', color: 'text.secondary', mb: 0.75 }}>
+          {t('dashboard.filters.manufacturer')}
+        </Typography>
+        <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
           {MFR_FILTERS.map((f) => (
             <Chip
               key={f.value}
@@ -289,7 +327,17 @@ export default function Dashboard() {
             />
           ))}
         </Box>
-      </Box>
+
+        {activeFilterCount > 0 && (
+          <Button
+            size="small"
+            onClick={() => { setStatusFilter('all'); setMfrFilter('all'); }}
+            sx={{ mt: 2, color: 'text.secondary' }}
+          >
+            {t('common.clear')}
+          </Button>
+        )}
+      </Popover>
 
       {/* Error state */}
       {error && (
@@ -328,19 +376,30 @@ export default function Dashboard() {
         </Card>
       )}
 
-      {!loading && groups.map((g) => (
+      {!loading && (
+      <Box key={`queue-${statusFilter}-${mfrFilter}`} sx={FADE_RISE}>
+      {groups.map((g) => (
         <Box key={g.key}>
           <GroupHeader label={t(g.labelKey)} count={g.pdis.length} />
-          {g.pdis.map((pdi) => (
-            <PDICard
-              key={pdi.id}
-              pdi={pdi}
-              isDark={isDark}
-              onClick={() => navigate(`/pdi/${pdi.id}`)}
-            />
-          ))}
+          <Box sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', md: 'repeat(auto-fill, minmax(340px, 1fr))' },
+            gap: 1.5,
+            mb: 0.5,
+          }}>
+            {g.pdis.map((pdi) => (
+              <PDICard
+                key={pdi.id}
+                pdi={pdi}
+                isDark={isDark}
+                onClick={() => navigate(`/pdi/${pdi.id}`)}
+              />
+            ))}
+          </Box>
         </Box>
       ))}
+      </Box>
+      )}
     </Box>
   );
 }

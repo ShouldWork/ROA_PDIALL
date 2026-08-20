@@ -210,6 +210,31 @@ export async function updateItemResult(pdiId, itemId, newResult, uid, extraField
   });
 }
 
+/**
+ * progressSummary is a counter cache kept in sync by increments on every
+ * result write. Increments drift if any write is ever lost or replayed
+ * (flaky bay wifi, an old app version), and nothing corrects them — which
+ * is how a PDI ends up claiming "79 of 78 evaluated". The PDI detail page
+ * holds the full item list, so it calls this to overwrite the counters
+ * with the truth whenever they disagree.
+ *
+ * Returns true when a repair was written.
+ */
+export async function reconcileProgressSummary(pdiId, items, current) {
+  const counts = { total: 0, pass: 0, fail: 0, not_applicable: 0, untested: 0 };
+  for (const item of items) {
+    if (item.isAccessory) continue;
+    counts.total++;
+    const r = item.result;
+    if (r === 'pass' || r === 'fail' || r === 'not_applicable' || r === 'untested') counts[r]++;
+  }
+  const cur = current ?? {};
+  const dirty = Object.keys(counts).some((k) => (cur[k] ?? 0) !== counts[k]);
+  if (!dirty) return false;
+  await updateDoc(doc(db, 'pdis', pdiId), { progressSummary: counts });
+  return true;
+}
+
 export async function updateItemNote(pdiId, itemId, note, uid) {
   await updateDoc(doc(db, 'pdis', pdiId, 'items', itemId), {
     note:      note.trim() || null,

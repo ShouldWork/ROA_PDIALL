@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  Card, CardContent, Typography, Stack, Button, Alert, CircularProgress,
+  Stack, Fab, Tooltip, Snackbar, Alert, CircularProgress,
 } from '@mui/material';
 import DescriptionIcon    from '@mui/icons-material/Description';
 import PersonOutlineIcon  from '@mui/icons-material/PersonOutline';
@@ -10,11 +10,12 @@ import { useTranslation } from 'react-i18next';
 import { generatePDIReports } from '../../../services/reports';
 
 /**
- * Report generation + access panel. Shown on completed PDIs.
- * - canGenerate users can create/regenerate the PDFs.
- * - Once generated, both reports open from Storage in a new tab.
- * The PDI's reportUrl/internalReportUrl arrive via the live usePDI listener,
- * so the buttons swap in automatically after generation finishes.
+ * Report access for completed PDIs, compacted into floating square buttons
+ * (the theme squares Fabs) bottom-right: customer PDF, internal PDF, and a
+ * small regenerate for those allowed. Before generation there is a single
+ * generate button. Tooltips carry the labels; errors surface as a snackbar.
+ * Sits where the suggest FAB lives on in-progress PDIs — the two never
+ * render together (suggest is in_progress-only, reports completed-only).
  */
 export default function ReportPanel({ pdi, items, uid, canGenerate }) {
   const { t } = useTranslation();
@@ -35,73 +36,93 @@ export default function ReportPanel({ pdi, items, uid, canGenerate }) {
     }
   }
 
+  const paperFab = {
+    bgcolor: 'background.paper',
+    border: '1px solid',
+    borderColor: 'divider',
+    color: 'text.primary',
+    '&:hover': { bgcolor: 'action.hover' },
+  };
+
   return (
-    <Card sx={{ mb: 2 }}>
-      <CardContent>
-        <Stack direction="row" alignItems="center" spacing={1} mb={1.5}>
-          <DescriptionIcon fontSize="small" color="action" />
-          <Typography variant="subtitle1" fontWeight={700}>{t('reports.title')}</Typography>
-        </Stack>
-
-        {error && (
-          <Alert severity="error" sx={{ mb: 1.5 }} onClose={() => setError('')}>
-            {error}
-          </Alert>
-        )}
-
+    <>
+      <Stack
+        spacing={1}
+        alignItems="flex-end"
+        sx={{ position: 'fixed', bottom: { xs: 80, md: 24 }, right: 16, zIndex: 1200 }}
+      >
         {hasReports ? (
-          <Stack spacing={1}>
-            <Button
-              variant="outlined"
-              startIcon={<PersonOutlineIcon />}
-              href={pdi.reportUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {t('reports.customer')}
-            </Button>
-            <Button
-              variant="outlined"
-              startIcon={<BuildIcon />}
-              href={pdi.internalReportUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {t('reports.internal')}
-            </Button>
+          <>
+            <Tooltip title={t('reports.customer')} placement="left">
+              <Fab
+                size="medium"
+                color="primary"
+                component="a"
+                href={pdi.reportUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={t('reports.customer')}
+              >
+                <PersonOutlineIcon />
+              </Fab>
+            </Tooltip>
+            <Tooltip title={t('reports.internal')} placement="left">
+              <Fab
+                size="medium"
+                component="a"
+                href={pdi.internalReportUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={t('reports.internal')}
+                sx={paperFab}
+              >
+                <BuildIcon />
+              </Fab>
+            </Tooltip>
             {canGenerate && (
-              <Button
-                size="small"
-                color="inherit"
-                startIcon={generating ? <CircularProgress size={14} /> : <AutorenewIcon />}
+              <Tooltip title={generating ? t('reports.regenerating') : t('reports.regenerate')} placement="left">
+                <span>
+                  <Fab
+                    size="small"
+                    onClick={handleGenerate}
+                    disabled={generating}
+                    aria-label={t('reports.regenerate')}
+                    sx={paperFab}
+                  >
+                    {generating
+                      ? <CircularProgress size={16} color="inherit" />
+                      : <AutorenewIcon fontSize="small" />}
+                  </Fab>
+                </span>
+              </Tooltip>
+            )}
+          </>
+        ) : canGenerate ? (
+          <Tooltip title={generating ? t('reports.generating') : t('reports.generate')} placement="left">
+            <span>
+              <Fab
+                color="primary"
                 onClick={handleGenerate}
                 disabled={generating}
-                sx={{ alignSelf: 'flex-start', color: 'text.secondary' }}
+                aria-label={t('reports.generate')}
               >
-                {generating ? t('reports.regenerating') : t('reports.regenerate')}
-              </Button>
-            )}
-          </Stack>
-        ) : canGenerate ? (
-          <>
-            <Typography variant="body2" color="text.secondary" mb={1.5}>
-              {t('reports.description')}
-            </Typography>
-            <Button
-              variant="contained"
-              startIcon={generating ? <CircularProgress size={16} color="inherit" /> : <DescriptionIcon />}
-              onClick={handleGenerate}
-              disabled={generating}
-            >
-              {generating ? t('reports.generating') : t('reports.generate')}
-            </Button>
-          </>
-        ) : (
-          <Typography variant="body2" color="text.secondary">
-            {t('reports.notYet')}
-          </Typography>
-        )}
-      </CardContent>
-    </Card>
+                {generating
+                  ? <CircularProgress size={22} color="inherit" />
+                  : <DescriptionIcon />}
+              </Fab>
+            </span>
+          </Tooltip>
+        ) : null}
+      </Stack>
+
+      <Snackbar
+        open={Boolean(error)}
+        autoHideDuration={6000}
+        onClose={() => setError('')}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert severity="error" onClose={() => setError('')}>{error}</Alert>
+      </Snackbar>
+    </>
   );
 }

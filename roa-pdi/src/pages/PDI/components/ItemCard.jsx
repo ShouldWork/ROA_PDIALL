@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Box, Card, CardContent, Typography, Button, Stack, Divider, Alert, TextField,
+  useMediaQuery, useTheme, IconButton, Tooltip,
 } from '@mui/material';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import CheckIcon from '@mui/icons-material/Check';
@@ -13,6 +14,9 @@ import FailDialog from './FailDialog';
 
 export default function ItemCard({ pdiId, item, uid, disabled }) {
   const { t } = useTranslation();
+  // Desk mode (md+): one scannable row per item instead of a tall touch
+  // card. Phones and 7-inch tablets keep the glove-first layout unchanged.
+  const dense = useMediaQuery(useTheme().breakpoints.up('md'));
   const [saving,      setSaving]      = useState(false);
   const [error,       setError]       = useState('');
   const [failOpen,    setFailOpen]    = useState(false);
@@ -67,34 +71,52 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
   const isFail = item.result === 'fail';
   const isNA   = item.result === 'not_applicable';
 
+  // Desk rows live inside one card per section (the parent draws it), so
+  // the row itself is chromeless; the bay keeps one card per item.
+  const Wrapper = dense ? Box : Card;
+
   return (
-    <Card sx={{ mb: 1.5 }}>
-      <CardContent sx={{ pb: '12px !important' }}>
-        {/* Subcategory label */}
-        {item.subcategory && (
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600 }}
-          >
-            {localizedSubcategory(item)}
+    <Wrapper sx={dense
+      ? { '&:hover .add-note-btn, &:focus-within .add-note-btn': { opacity: 1 } }
+      : { mb: 1.5 }
+    }>
+      <CardContent sx={{
+        pb: dense ? '10px !important' : '12px !important',
+        pt: dense ? 1.25 : undefined,
+        display: dense ? 'grid' : 'block',
+        gridTemplateColumns: dense ? 'minmax(0, 1fr) auto' : undefined,
+        columnGap: dense ? 2.5 : undefined,
+        alignItems: 'center',
+      }}>
+        {/* Text block */}
+        <Box>
+          {item.subcategory && (
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600 }}
+            >
+              {localizedSubcategory(item)}
+            </Typography>
+          )}
+          <Typography variant="body1" sx={{
+            mt: 0.25,
+            mb: dense ? 0 : 2,
+            lineHeight: 1.45,
+            fontSize: dense ? 14.5 : { xs: 15, sm: 16 },
+          }}>
+            {localizedItemText(item)}
           </Typography>
-        )}
+        </Box>
 
-        {/* Item text */}
-        <Typography variant="body1" sx={{ mt: 0.25, mb: 2, lineHeight: 1.5, fontSize: { xs: 15, sm: 16 } }}>
-          {localizedItemText(item)}
-        </Typography>
-
-        {/* Result controls — two big glove-sized buttons, stacked on phones,
-            side by side from 600px up (7-inch tablets and desks). Untested
-            is the default state: tapping the active result clears it. N/A
-            stays available but small; it is the rare case. */}
-        <Box sx={{
-          display: 'grid',
-          gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
-          gap: 1,
-        }}>
+        {/* Result controls. Bay mode: two big glove-sized buttons, stacked
+            on phones, side by side on 7-inch tablets, N/A small below.
+            Desk mode: one compact row of all three, right-aligned. Untested
+            is the default state: tapping the active result clears it. */}
+        <Box sx={dense
+          ? { display: 'flex', gap: 0.75, alignItems: 'center', flexShrink: 0 }
+          : { display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1 }
+        }>
           <Button
             variant={isPass ? 'contained' : 'outlined'}
             color="success"
@@ -102,8 +124,9 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
             onClick={() => handleResult('pass')}
             startIcon={isPass ? <CheckIcon /> : null}
             sx={{
-              minHeight: { xs: 52, sm: 48 },
-              fontSize: 15.5,
+              minHeight: dense ? 34 : { xs: 52, sm: 48 },
+              px: dense ? 2 : undefined,
+              fontSize: dense ? 13.5 : 15.5,
               fontWeight: 700,
               ...(!isPass && { borderColor: 'divider', color: 'text.secondary' }),
               '&.Mui-disabled': isPass
@@ -120,8 +143,9 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
             onClick={() => handleResult('fail')}
             startIcon={isFail ? <CloseIcon /> : null}
             sx={{
-              minHeight: { xs: 52, sm: 48 },
-              fontSize: 15.5,
+              minHeight: dense ? 34 : { xs: 52, sm: 48 },
+              px: dense ? 2 : undefined,
+              fontSize: dense ? 13.5 : 15.5,
               fontWeight: 700,
               ...(!isFail && { borderColor: 'error.main', color: 'error.main' }),
               '&.Mui-disabled': isFail
@@ -131,30 +155,60 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
           >
             {t('item.fail')}
           </Button>
+          {dense && (
+            <Button
+              size="small"
+              disabled={disabled || saving}
+              onClick={() => handleResult('not_applicable')}
+              sx={{
+                minHeight: 34,
+                px: 1.5,
+                fontWeight: 600,
+                color: isNA ? 'text.primary' : 'text.secondary',
+                bgcolor: isNA ? 'action.selected' : 'transparent',
+              }}
+            >
+              {isNA ? t('item.naActive') : t('item.na')}
+            </Button>
+          )}
+          {dense && !disabled && !item.note && !editingNote && (
+            <Tooltip title={t('item.addNote')}>
+              <IconButton
+                size="small"
+                className="add-note-btn"
+                onClick={startNoteEdit}
+                sx={{ opacity: 0, transition: 'opacity 120ms', '&:focus-visible': { opacity: 1 } }}
+              >
+                <EditOutlinedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
         </Box>
-        <Button
-          size="small"
-          disabled={disabled || saving}
-          onClick={() => handleResult('not_applicable')}
-          sx={{
-            mt: 0.75,
-            minHeight: 36,
-            px: 1.5,
-            fontWeight: 600,
-            color: isNA ? 'text.primary' : 'text.secondary',
-            bgcolor: isNA ? 'action.selected' : 'transparent',
-          }}
-        >
-          {isNA ? t('item.naActive') : t('item.na')}
-        </Button>
+        {!dense && (
+          <Button
+            size="small"
+            disabled={disabled || saving}
+            onClick={() => handleResult('not_applicable')}
+            sx={{
+              mt: 0.75,
+              minHeight: 36,
+              px: 1.5,
+              fontWeight: 600,
+              color: isNA ? 'text.primary' : 'text.secondary',
+              bgcolor: isNA ? 'action.selected' : 'transparent',
+            }}
+          >
+            {isNA ? t('item.naActive') : t('item.na')}
+          </Button>
+        )}
 
         {error && (
-          <Alert severity="error" sx={{ mt: 1, py: 0, fontSize: 12 }}>{error}</Alert>
+          <Alert severity="error" sx={{ mt: 1, py: 0, fontSize: 12, gridColumn: '1 / -1' }}>{error}</Alert>
         )}
 
         {/* Note — always viewable; editable while the PDI is in progress */}
         {editingNote ? (
-          <Box sx={{ mt: 1.5 }}>
+          <Box sx={{ mt: 1.5, gridColumn: '1 / -1' }}>
             <TextField
               value={noteDraft}
               onChange={(e) => setNoteDraft(e.target.value)}
@@ -179,10 +233,11 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
           <Box
             onClick={!disabled ? startNoteEdit : undefined}
             sx={{
-              mt: 1.5, px: 1.25, py: 1,
+              mt: dense ? 1 : 1.5, px: 1.25, py: dense ? 0.75 : 1,
               bgcolor: 'action.hover',
               borderRadius: 1,
               cursor: !disabled ? 'pointer' : 'default',
+              gridColumn: '1 / -1',
             }}
           >
             <Typography
@@ -196,20 +251,22 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
               {item.note}
             </Typography>
           </Box>
-        ) : !disabled ? (
+        ) : !disabled && !dense ? (
           <Button
             size="small"
             startIcon={<EditOutlinedIcon sx={{ fontSize: 16 }} />}
             onClick={startNoteEdit}
-            sx={{ mt: 1, color: 'text.secondary', minHeight: 36 }}
+            sx={{ mt: 1, color: 'text.secondary', minHeight: 36, justifySelf: 'start', gridColumn: '1 / -1' }}
           >
             {t('item.addNote')}
           </Button>
         ) : null}
 
-        {/* Image upload — shown when in progress (not disabled) or images exist */}
-        {(!disabled || item.images?.length > 0) && (
-          <>
+        {/* Image upload. Bay mode always offers it while editable; desk mode
+            only shows the strip when photos exist (photos are captured in
+            the bay, and hiding the empty strip keeps desk rows short). */}
+        {((!dense && !disabled) || item.images?.length > 0) && (
+          <Box sx={{ gridColumn: '1 / -1' }}>
             <Divider sx={{ mt: 1.5, mb: 0 }} />
             <ImageUploadStrip
               pdiId={pdiId}
@@ -218,7 +275,7 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
               uid={uid}
               disabled={disabled}
             />
-          </>
+          </Box>
         )}
       </CardContent>
 
@@ -229,6 +286,6 @@ export default function ItemCard({ pdiId, item, uid, disabled }) {
         item={item}
         uid={uid}
       />
-    </Card>
+    </Wrapper>
   );
 }

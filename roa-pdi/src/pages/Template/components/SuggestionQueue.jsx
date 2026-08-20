@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import {
   Box, Typography, Card, CardContent, Stack, Chip, Button,
   Dialog, DialogTitle, DialogContent, DialogActions, TextField,
-  Alert, CircularProgress, useTheme,
+  Alert, CircularProgress, useTheme, Autocomplete,
 } from '@mui/material';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import { approveSuggestion, rejectSuggestion } from '../../../services/template';
 import { useAuth } from '../../../contexts/AuthContext';
 import { formatDate } from '../../../utils/time';
@@ -127,15 +128,135 @@ function ApproveDialog({ suggestion, open, onClose }) {
 }
 
 /**
- * List of pending suggestions with approve / reject actions.
+ * Modify-then-approve: the admin corrects the category/subcategory (picked
+ * or typed) and can rewrite the item text before it lands on the template.
+ * Approving writes the corrected values; the suggestion doc keeps the
+ * technician's original wording for the record.
+ */
+function ModifyApproveDialog({ suggestion, allItems, open, onClose }) {
+  const { user } = useAuth();
+  const [category,    setCategory]    = useState(suggestion?.category ?? '');
+  const [subcategory, setSubcategory] = useState(suggestion?.subcategory ?? '');
+  const [itemText,    setItemText]    = useState(suggestion?.itemText ?? '');
+  const [sort,        setSort]        = useState(999);
+  const [saving,      setSaving]      = useState(false);
+  const [error,       setError]       = useState('');
+
+  const categoryOptions = useMemo(
+    () => [...new Set(allItems.map((i) => i.category).filter(Boolean))].sort(),
+    [allItems],
+  );
+  const subcategoryOptions = useMemo(
+    () => [...new Set(
+      allItems
+        .filter((i) => !category || i.category === category)
+        .map((i) => i.subcategory)
+        .filter(Boolean),
+    )].sort(),
+    [allItems, category],
+  );
+
+  async function handleApprove() {
+    if (!itemText.trim() || !category.trim()) {
+      setError('Category and item text are required.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await approveSuggestion(suggestion.id, {
+        ...suggestion,
+        category:    category.trim(),
+        subcategory: subcategory.trim(),
+        itemText:    itemText.trim(),
+        sort,
+      }, user.uid);
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Failed to approve suggestion.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onClose={() => !saving && onClose()} maxWidth="xs" fullWidth>
+      <DialogTitle>Modify &amp; Approve</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} pt={0.5}>
+          <Typography variant="caption" color="text.secondary">
+            Technician suggested: <em>"{suggestion?.itemText}"</em>
+            {' '}({suggestion?.category}{suggestion?.subcategory ? ` › ${suggestion.subcategory}` : ''})
+          </Typography>
+          <Autocomplete
+            freeSolo
+            options={categoryOptions}
+            value={category}
+            onInputChange={(_, v) => { setCategory(v); }}
+            renderInput={(params) => (
+              <TextField {...params} label="Category *" size="small" />
+            )}
+          />
+          <Autocomplete
+            freeSolo
+            options={subcategoryOptions}
+            value={subcategory}
+            onInputChange={(_, v) => setSubcategory(v)}
+            renderInput={(params) => (
+              <TextField {...params} label="Subcategory" size="small" />
+            )}
+          />
+          <TextField
+            label="Inspection Item *"
+            value={itemText}
+            onChange={(e) => setItemText(e.target.value)}
+            multiline
+            rows={3}
+            size="small"
+            fullWidth
+            inputProps={{ maxLength: 500 }}
+          />
+          <TextField
+            label="Sort Order"
+            type="number"
+            value={sort}
+            onChange={(e) => setSort(parseInt(e.target.value, 10) || 999)}
+            size="small"
+            fullWidth
+            inputProps={{ min: 0, max: 9999 }}
+            helperText="Position within its category (lower = first)"
+          />
+          {error && <Alert severity="error">{error}</Alert>}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={saving}>Cancel</Button>
+        <Button
+          color="success"
+          variant="contained"
+          onClick={handleApprove}
+          disabled={saving}
+          startIcon={saving ? <CircularProgress size={14} color="inherit" /> : <CheckIcon />}
+        >
+          {saving ? 'Approving…' : 'Approve & Add'}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/**
+ * List of pending suggestions with approve / modify-and-approve / reject.
  *
  * Props:
  *   suggestions — array from subscribeSuggestions()
  *   loading     — boolean
  *   error       — string | null
+ *   allItems    — full template item list (category/subcategory options)
  */
-export default function SuggestionQueue({ suggestions, loading, error }) {
+export default function SuggestionQueue({ suggestions, loading, error, allItems = [] }) {
   const [approveTarget, setApproveTarget] = useState(null);
+  const [modifyTarget,  setModifyTarget]  = useState(null);
   const [rejectTarget,  setRejectTarget]  = useState(null);
   const theme  = useTheme();
   const isDark = theme.palette.mode === 'dark';
@@ -197,6 +318,15 @@ export default function SuggestionQueue({ suggestions, loading, error }) {
                   <Button
                     size="small"
                     variant="outlined"
+                    startIcon={<EditOutlinedIcon />}
+                    onClick={() => setModifyTarget(s)}
+                    sx={{ minWidth: 'unset', px: 1, borderColor: 'divider', color: 'text.primary' }}
+                  >
+                    Modify
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
                     color="error"
                     startIcon={<CloseIcon />}
                     onClick={() => setRejectTarget(s)}
@@ -216,6 +346,15 @@ export default function SuggestionQueue({ suggestions, loading, error }) {
           suggestion={approveTarget}
           open={!!approveTarget}
           onClose={() => setApproveTarget(null)}
+        />
+      )}
+      {modifyTarget && (
+        <ModifyApproveDialog
+          key={modifyTarget.id}
+          suggestion={modifyTarget}
+          allItems={allItems}
+          open={!!modifyTarget}
+          onClose={() => setModifyTarget(null)}
         />
       )}
       {rejectTarget && (

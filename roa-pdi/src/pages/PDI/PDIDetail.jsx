@@ -3,18 +3,21 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   Box, Typography, Button, Alert,
   CircularProgress, Stack, Skeleton, Chip, Drawer,
-  List, ListItem, ListItemButton,
+  List, ListItem, ListItemButton, TextField, MenuItem,
   Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions,
+  Card, Divider, useMediaQuery, useTheme, Collapse, IconButton,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import ArrowBackIcon  from '@mui/icons-material/ArrowBack';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import CheckIcon      from '@mui/icons-material/Check';
 import { useTranslation } from 'react-i18next';
 import { usePDI }    from '../../hooks/usePDI';
 import { useAuth }   from '../../contexts/AuthContext';
 import {
   startPDI, pausePDI, resumePDI, completePDI,
-  markUnableToComplete, deletePDI,
+  markUnableToComplete, deletePDI, reconcileProgressSummary,
 } from '../../services/pdi';
 import { availableTransitions } from '../../utils/pdiStatus';
 import { localizedCategory } from '../../utils/localized';
@@ -23,11 +26,50 @@ import ItemCard            from './components/ItemCard';
 import AccessoryChecklist  from './components/AccessoryChecklist';
 import SuggestItemDrawer   from './components/SuggestItemDrawer';
 import ReportPanel         from './components/ReportPanel';
-import { DISPLAY_FONT, MONO_FONT } from '../../theme';
+import { DISPLAY_FONT, MONO_FONT, FADE_RISE } from '../../theme';
 
 // An item counts as evaluated once it has any recorded result. Accessories
 // use null as their untouched state.
 const isDone = (result) => result != null && result !== 'untested';
+
+// Result filter for the checklist. Accessories map onto the same buckets:
+// present counts as passed, not_present as failed.
+function itemMatches(filter, item, isAccessory) {
+  const r = item.result;
+  switch (filter) {
+    case 'untested':       return !isDone(r);
+    case 'evaluated':      return isDone(r);
+    case 'pass':           return isAccessory ? r === 'present' : r === 'pass';
+    case 'fail':           return isAccessory ? r === 'not_present' : r === 'fail';
+    case 'not_applicable': return r === 'not_applicable';
+    default:               return true;
+  }
+}
+
+// Sort ranks applied within each section; the section structure itself
+// never reorders. Stable, so ties keep checklist order.
+function sortRank(mode, item) {
+  const r = item.result;
+  const failed = r === 'fail' || r === 'not_present';
+  if (mode === 'fails')      return failed ? 0 : !isDone(r) ? 1 : r === 'not_applicable' ? 3 : 2;
+  if (mode === 'incomplete') return !isDone(r) ? 0 : failed ? 1 : 2;
+  return 0;
+}
+
+const RESULT_FILTERS = [
+  { value: 'all',            labelKey: 'detail.filterAll' },
+  { value: 'pass',           labelKey: 'detail.filterPassed' },
+  { value: 'fail',           labelKey: 'detail.filterFailed' },
+  { value: 'not_applicable', labelKey: 'detail.filterNa' },
+  { value: 'untested',       labelKey: 'detail.filterIncomplete' },
+  { value: 'evaluated',      labelKey: 'detail.filterCompleted' },
+];
+
+const SORT_MODES = [
+  { value: 'checklist',  labelKey: 'detail.sortChecklist' },
+  { value: 'fails',      labelKey: 'detail.sortFails' },
+  { value: 'incomplete', labelKey: 'detail.sortIncomplete' },
+];
 
 // Determines if the current user can edit this PDI
 function canEdit(pdi, userProfile) {
@@ -50,12 +92,27 @@ export default function PDIDetail() {
   const navigate = useNavigate();
   const { t }    = useTranslation();
   const { user, userProfile } = useAuth();
+  // Desk mode groups a section's rows into one card; the bay keeps
+  // one card per item (matches ItemCard's own breakpoint).
+  const dense = useMediaQuery(useTheme().breakpoints.up('md'));
 
   const { pdi, items, categories, accessories, loading, error } = usePDI(id);
 
-  const [pickerOpen,    setPickerOpen]    = useState(false);
-  const [remainingOnly, setRemainingOnly] = useState(false);
-  const [currentKey,    setCurrentKey]    = useState('');
+  const [pickerOpen,   setPickerOpen]   = useState(false);
+  const [resultFilter, setResultFilter] = useState('all');
+  const [sortMode,     setSortMode]     = useState('checklist');
+  const [currentKey,   setCurrentKey]   = useState('');
+  // Desk section cards can be collapsed to just their header (per session).
+  const [collapsedKeys, setCollapsedKeys] = useState(() => new Set());
+
+  function toggleCollapsed(key) {
+    setCollapsedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
   const sectionRefs = useRef({});
   const [transitioning,setTransitioning]= useState(false);
   const [transError,   setTransError]   = useState('');
@@ -67,17 +124,42 @@ export default function PDIDetail() {
   const canDelete   = userProfile?.role === 'admin';
   const transitions = availableTransitions(pdi?.status, userProfile?.role);
 
+  // Self-heal drifted progress counters (see reconcileProgressSummary).
+  // Only users the rules let write the PDI doc attempt it; failures are
+  // silently ignored (the next eligible visitor repairs it).
+  useEffect(() => {
+    if (!pdi || items.length === 0) return;
+    const mayWrite =
+      userProfile?.role === 'admin' ||
+      userProfile?.role === 'service_writer' ||
+      pdi.assignedTo === userProfile?.uid;
+    if (!mayWrite) return;
+    reconcileProgressSummary(pdi.id ?? id, items, pdi.progressSummary).catch(() => {});
+  }, [pdi, items, userProfile, id]);
+
   // One continuous checklist: categories are structure, not navigation. Each
   // section carries its own progress so the jump menu can show it, and the
   // "remaining" filter narrows every section to unfinished items.
   const sections = useMemo(() => {
+    const prepare = (items, isAccessories) => {
+      let list = resultFilter === 'all'
+        ? items
+        : items.filter((i) => itemMatches(resultFilter, i, isAccessories));
+      if (sortMode !== 'checklist') {
+        list = list
+          .map((item, idx) => ({ item, idx }))
+          .sort((a, b) => (sortRank(sortMode, a.item) - sortRank(sortMode, b.item)) || (a.idx - b.idx))
+          .map((x) => x.item);
+      }
+      return list;
+    };
     const out = categories.map((c) => ({
       key:   c.name,
       name:  localizedCategory(c.name, c.items[0]),
       done:  c.items.filter((i) => isDone(i.result)).length,
       fails: c.items.filter((i) => i.result === 'fail').length,
       total: c.items.length,
-      items: remainingOnly ? c.items.filter((i) => !isDone(i.result)) : c.items,
+      items: prepare(c.items, false),
       isAccessories: false,
     }));
     if (accessories.length) {
@@ -85,18 +167,18 @@ export default function PDIDetail() {
         key:   'Accessories',
         name:  t('accessories.title'),
         done:  accessories.filter((a) => a.result != null).length,
-        fails: 0,
+        fails: accessories.filter((a) => a.result === 'not_present').length,
         total: accessories.length,
-        items: remainingOnly ? accessories.filter((a) => a.result == null) : accessories,
+        items: prepare(accessories, true),
         isAccessories: true,
       });
     }
     return out;
-  }, [categories, accessories, remainingOnly, t]);
+  }, [categories, accessories, resultFilter, sortMode, t]);
 
   const visibleSections = useMemo(
-    () => (remainingOnly ? sections.filter((s) => s.items.length > 0) : sections),
-    [sections, remainingOnly],
+    () => (resultFilter !== 'all' ? sections.filter((s) => s.items.length > 0) : sections),
+    [sections, resultFilter],
   );
 
   const remainingCount = useMemo(
@@ -140,10 +222,16 @@ export default function PDIDetail() {
   function jumpTo(key) {
     setPickerOpen(false);
     const target = sections.find((s) => s.key === key);
-    // Jumping to a section the "remaining" filter has emptied means the
-    // technician wants to see it anyway: drop the filter first.
-    const needsAll = remainingOnly && target && target.items.length === 0;
-    if (needsAll) setRemainingOnly(false);
+    // Jumping to a section the filter has emptied means the user wants to
+    // see it anyway: drop the filter first. Same for a collapsed card.
+    const needsAll = resultFilter !== 'all' && target && target.items.length === 0;
+    if (needsAll) setResultFilter('all');
+    setCollapsedKeys((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
     setCurrentKey(key);
     setTimeout(() => {
       sectionRefs.current[key]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -313,73 +401,251 @@ export default function PDIDetail() {
             )}
           </Stack>
         </Button>
+        {/* Phone keeps the one-tap Remaining toggle (verified in the bay). */}
         <Chip
           label={t('detail.remaining', { count: remainingCount })}
           clickable
-          onClick={() => setRemainingOnly((v) => !v)}
-          variant={remainingOnly ? 'filled' : 'outlined'}
-          color={remainingOnly ? 'primary' : 'default'}
-          sx={{ height: 40, fontWeight: 600, px: 0.5 }}
+          onClick={() => setResultFilter((v) => (v === 'untested' ? 'all' : 'untested'))}
+          variant={resultFilter === 'untested' ? 'filled' : 'outlined'}
+          color={resultFilter === 'untested' ? 'primary' : 'default'}
+          sx={{ height: 40, fontWeight: 600, px: 0.5, display: { xs: 'inline-flex', md: 'none' } }}
         />
+        {/* Desk gets the full result filter and sort, for scanning a long
+            PDI without scrolling the whole checklist. */}
+        <TextField
+          select
+          size="small"
+          label={t('detail.show')}
+          value={resultFilter}
+          onChange={(e) => setResultFilter(e.target.value)}
+          sx={{ width: 170, display: { xs: 'none', md: 'flex' }, bgcolor: 'background.paper' }}
+        >
+          {RESULT_FILTERS.map((f) => (
+            <MenuItem key={f.value} value={f.value}>{t(f.labelKey)}</MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          select
+          size="small"
+          label={t('detail.order')}
+          value={sortMode}
+          onChange={(e) => setSortMode(e.target.value)}
+          sx={{ width: 190, display: { xs: 'none', md: 'flex' }, bgcolor: 'background.paper' }}
+        >
+          {SORT_MODES.map((m) => (
+            <MenuItem key={m.value} value={m.value}>{t(m.labelKey)}</MenuItem>
+          ))}
+        </TextField>
       </Box>
 
-      {/* The checklist, one continuous list with section headers */}
-      {visibleSections.map((s) => (
-        <Box
-          key={s.key}
-          data-section={s.key}
-          ref={(el) => { sectionRefs.current[s.key] = el; }}
-          sx={{ scrollMarginTop: { xs: 126, md: 76 } }}
-        >
-          <Stack direction="row" alignItems="center" gap={1.5} sx={{ mt: 2.5, mb: 1.25 }}>
-            <Typography sx={{
-              fontFamily: DISPLAY_FONT, fontWeight: 600, fontSize: 15,
-              letterSpacing: 1.2, textTransform: 'uppercase', color: 'text.secondary',
-            }}>
-              {s.name}
-            </Typography>
-            <Typography sx={{ fontFamily: MONO_FONT, fontSize: 12.5, color: 'text.disabled' }}>
-              {s.done}/{s.total}
-            </Typography>
-            {s.fails > 0 && (
-              <Typography sx={{ fontFamily: MONO_FONT, fontSize: 12.5, fontWeight: 600, color: 'error.main' }}>
-                {t('detail.failCount', { count: s.fails })}
+      {/* The checklist. Desk: a two-column grid of section cards, each with
+          its header pinned and rows scrolling inside the card, so the page
+          stays short no matter how long a section runs. Bay: one continuous
+          list with section headers, unchanged. */}
+      {dense && resultFilter !== 'all' ? (
+        /* Filtered desk view: everything that matches, in one card, with
+           slim section subheaders — one place to read all the fails. */
+        visibleSections.length > 0 && (
+          <Card key={`filtered-${resultFilter}-${sortMode}`} sx={{ mt: 1, ...FADE_RISE }}>
+            {visibleSections.map((s, si) => (
+              <Box
+                key={s.key}
+                data-section={s.key}
+                ref={(el) => { sectionRefs.current[s.key] = el; }}
+                sx={{ scrollMarginTop: 76 }}
+              >
+                <Stack direction="row" alignItems="center" gap={1.5} sx={{
+                  px: 2, py: 1,
+                  bgcolor: (th) => alpha(th.palette.primary.main, th.palette.mode === 'dark' ? 0.10 : 0.05),
+                  borderBottom: '1px solid', borderColor: 'divider',
+                  ...(si > 0 && { borderTop: '1px solid', borderTopColor: 'divider' }),
+                }}>
+                  <Typography sx={{
+                    fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 15.5,
+                    letterSpacing: 1.2, textTransform: 'uppercase', color: 'text.primary',
+                  }}>
+                    {s.name}
+                  </Typography>
+                  <Typography sx={{ fontFamily: MONO_FONT, fontSize: 12.5, color: 'text.secondary' }}>
+                    {s.done}/{s.total}
+                  </Typography>
+                  {s.fails > 0 && (
+                    <Typography sx={{ fontFamily: MONO_FONT, fontSize: 12.5, fontWeight: 600, color: 'error.main' }}>
+                      {t('detail.failCount', { count: s.fails })}
+                    </Typography>
+                  )}
+                </Stack>
+                {s.isAccessories ? (
+                  <Box sx={{ p: 1.5 }}>
+                    <AccessoryChecklist
+                      pdiId={id}
+                      accessories={s.items}
+                      uid={user.uid}
+                      disabled={!editable}
+                    />
+                  </Box>
+                ) : (
+                  s.items.map((item, idx) => (
+                    <Box key={item.id}>
+                      {idx > 0 && <Divider />}
+                      <ItemCard pdiId={id} item={item} uid={user.uid} disabled={!editable} />
+                    </Box>
+                  ))
+                )}
+              </Box>
+            ))}
+          </Card>
+        )
+      ) : dense ? (
+        /* Multi-column flow instead of a grid: columns pack independently,
+           so a short section snugs up under its neighbor instead of leaving
+           a gutter beside a tall one. break-inside keeps cards whole. */
+        <Box key={`grid-${sortMode}`} sx={{
+          columnWidth: '520px',
+          columnGap: 2,
+          mt: 1,
+          ...FADE_RISE,
+        }}>
+          {visibleSections.map((s) => {
+            const isCollapsed = collapsedKeys.has(s.key);
+            return (
+            <Card
+              key={s.key}
+              data-section={s.key}
+              ref={(el) => { sectionRefs.current[s.key] = el; }}
+              sx={{ scrollMarginTop: 76, breakInside: 'avoid', mb: 2 }}
+            >
+              <Stack
+                direction="row"
+                alignItems="center"
+                gap={1.5}
+                onClick={() => toggleCollapsed(s.key)}
+                sx={{
+                  px: 2, py: 1.5,
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                  borderBottom: isCollapsed ? 'none' : '1px solid',
+                  borderColor: 'divider',
+                  // A whisper of the operator blue sets headers apart from
+                  // the rows without competing with status colors.
+                  bgcolor: (th) => alpha(th.palette.primary.main, th.palette.mode === 'dark' ? 0.10 : 0.05),
+                  transition: 'background-color 150ms ease-out',
+                  '&:hover': {
+                    bgcolor: (th) => alpha(th.palette.primary.main, th.palette.mode === 'dark' ? 0.16 : 0.09),
+                  },
+                }}
+              >
+                <Typography sx={{
+                  fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 17,
+                  letterSpacing: 1.2, textTransform: 'uppercase',
+                }}>
+                  {s.name}
+                </Typography>
+                <Typography sx={{ fontFamily: MONO_FONT, fontSize: 13, color: 'text.secondary' }}>
+                  {s.done}/{s.total}
+                </Typography>
+                {s.fails > 0 && (
+                  <Typography sx={{ fontFamily: MONO_FONT, fontSize: 13, fontWeight: 600, color: 'error.main' }}>
+                    {t('detail.failCount', { count: s.fails })}
+                  </Typography>
+                )}
+                <IconButton
+                  size="small"
+                  aria-expanded={!isCollapsed}
+                  aria-label={s.name}
+                  onClick={(e) => { e.stopPropagation(); toggleCollapsed(s.key); }}
+                  sx={{ ml: 'auto', p: 0.25 }}
+                >
+                  <ExpandMoreIcon sx={{
+                    transition: 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    transform: isCollapsed ? 'rotate(-90deg)' : 'none',
+                    color: 'text.secondary',
+                  }} />
+                </IconButton>
+              </Stack>
+              <Collapse in={!isCollapsed} timeout={200}>
+                <Box sx={{ ...(s.isAccessories && { p: 1.5 }) }}>
+                  {s.isAccessories ? (
+                    <AccessoryChecklist
+                      pdiId={id}
+                      accessories={s.items}
+                      uid={user.uid}
+                      disabled={!editable}
+                    />
+                  ) : (
+                    s.items.map((item, idx) => (
+                      <Box key={item.id}>
+                        {idx > 0 && <Divider />}
+                        <ItemCard pdiId={id} item={item} uid={user.uid} disabled={!editable} />
+                      </Box>
+                    ))
+                  )}
+                </Box>
+              </Collapse>
+            </Card>
+            );
+          })}
+        </Box>
+      ) : (
+        <Box key={`list-${resultFilter}-${sortMode}`} sx={FADE_RISE}>
+        {visibleSections.map((s) => (
+          <Box
+            key={s.key}
+            data-section={s.key}
+            ref={(el) => { sectionRefs.current[s.key] = el; }}
+            sx={{ scrollMarginTop: 126 }}
+          >
+            <Stack direction="row" alignItems="center" gap={1.5} sx={{ mt: 2.5, mb: 1.25 }}>
+              <Typography sx={{
+                fontFamily: DISPLAY_FONT, fontWeight: 600, fontSize: 15,
+                letterSpacing: 1.2, textTransform: 'uppercase', color: 'text.secondary',
+              }}>
+                {s.name}
               </Typography>
-            )}
-            <Box sx={{ flex: 1, height: '1px', bgcolor: 'divider' }} />
-          </Stack>
-          {s.isAccessories ? (
-            <AccessoryChecklist
-              pdiId={id}
-              accessories={s.items}
-              uid={user.uid}
-              disabled={!editable}
-            />
-          ) : (
-            s.items.map((item) => (
-              <ItemCard
-                key={item.id}
+              <Typography sx={{ fontFamily: MONO_FONT, fontSize: 12.5, color: 'text.disabled' }}>
+                {s.done}/{s.total}
+              </Typography>
+              {s.fails > 0 && (
+                <Typography sx={{ fontFamily: MONO_FONT, fontSize: 12.5, fontWeight: 600, color: 'error.main' }}>
+                  {t('detail.failCount', { count: s.fails })}
+                </Typography>
+              )}
+              <Box sx={{ flex: 1, height: '1px', bgcolor: 'divider' }} />
+            </Stack>
+            {s.isAccessories ? (
+              <AccessoryChecklist
                 pdiId={id}
-                item={item}
+                accessories={s.items}
                 uid={user.uid}
                 disabled={!editable}
               />
-            ))
-          )}
+            ) : (
+              s.items.map((item) => (
+                <ItemCard
+                  key={item.id}
+                  pdiId={id}
+                  item={item}
+                  uid={user.uid}
+                  disabled={!editable}
+                />
+              ))
+            )}
+          </Box>
+        ))}
         </Box>
-      ))}
+      )}
 
-      {remainingOnly && visibleSections.length === 0 && (
+      {resultFilter !== 'all' && visibleSections.length === 0 && (
         <Alert
-          severity="success"
+          severity={resultFilter === 'untested' ? 'success' : 'info'}
           sx={{ mt: 2 }}
           action={
-            <Button color="inherit" size="small" onClick={() => setRemainingOnly(false)}>
+            <Button color="inherit" size="small" onClick={() => setResultFilter('all')}>
               {t('detail.showAll')}
             </Button>
           }
         >
-          {t('detail.allEvaluated')}
+          {resultFilter === 'untested' ? t('detail.allEvaluated') : t('detail.noMatch')}
         </Alert>
       )}
 
