@@ -49,6 +49,14 @@ service cloud.firestore {
       return u.active == true && (u.role == 'admin' || u.role == 'service_writer');
     }
 
+    // A PDI's technicians: techIds (multi-tech, primary first) with
+    // assignedTo (legacy single uid) as fallback. Docs created before the
+    // multi-tech rollout have no techIds, so both shapes must pass.
+    function isAssignedTech(d) {
+      return d.assignedTo == request.auth.uid
+        || (('techIds' in d) && (request.auth.uid in d.techIds));
+    }
+
     // ── Helper (Welcome Roamer email-domain model) ──────────────────────
     function isROA() {
       return request.auth != null
@@ -92,12 +100,12 @@ service cloud.firestore {
     match /pdis/{pdiId} {
       allow read: if isSignedIn() && isActiveUser() && (
         isAdminOrSW()
-        || resource.data.assignedTo == request.auth.uid
+        || isAssignedTech(resource.data)
       );
       allow create: if isSignedIn() && isAdminOrSW();
       allow update: if isSignedIn() && isActiveUser() && (
         isAdminOrSW()
-        || resource.data.assignedTo == request.auth.uid
+        || isAssignedTech(resource.data)
       );
       allow delete: if isAdmin();
 
@@ -108,11 +116,14 @@ service cloud.firestore {
       // prove resource.data conditions for an unfiltered query (rules are
       // not filters). For a query the get() runs once per query, not per
       // item, so the read cost is negligible.
+      // Items denormalize only the PRIMARY tech's uid (assignedTo), so a
+      // second assigned technician always authorizes through the parent
+      // PDI lookup (get() is deduped per request / once per query).
       match /items/{itemId} {
         allow read: if isSignedIn() && isActiveUser() && (
           isAdminOrSW()
           || resource.data.assignedTo == request.auth.uid
-          || get(/databases/$(database)/documents/pdis/$(pdiId)).data.assignedTo == request.auth.uid
+          || isAssignedTech(get(/databases/$(database)/documents/pdis/$(pdiId)).data)
         );
         allow create: if isSignedIn() && isActiveUser() && (
           isAdminOrSW()
@@ -121,6 +132,7 @@ service cloud.firestore {
         allow update: if isSignedIn() && isActiveUser() && (
           isAdminOrSW()
           || resource.data.assignedTo == request.auth.uid
+          || isAssignedTech(get(/databases/$(database)/documents/pdis/$(pdiId)).data)
         );
         allow delete: if isAdmin();
       }

@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
 import {
-  Box, Typography, Chip, Stack, LinearProgress, Button,
+  Box, Typography, Chip, Stack, LinearProgress, Button, IconButton,
   Menu, MenuItem, Divider, CircularProgress, useTheme,
 } from '@mui/material';
 import TimerIcon      from '@mui/icons-material/Timer';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import PersonIcon        from '@mui/icons-material/Person';
+import EditOutlinedIcon  from '@mui/icons-material/EditOutlined';
+import { techNamesDisplay } from '../../../utils/assignment';
 import {
   STATUS_CONFIG, TRANSITION_LABELS, getProgressStats, passRateColor,
 } from '../../../utils/pdiStatus';
@@ -14,7 +17,7 @@ import { getMfrChipSx } from '../../../utils/manufacturers';
 import { DISPLAY_FONT, MONO_FONT } from '../../../theme';
 import { useTranslation } from 'react-i18next';
 
-export default function PDIHeader({ pdi, items, transitions = [], onTransition, transitioning, canDelete, onDelete }) {
+export default function PDIHeader({ pdi, items, transitions = [], onTransition, transitioning, canDelete, onDelete, onEditTechs }) {
   const { t } = useTranslation();
   const [anchorEl,  setAnchorEl]  = useState(null);
   const [, setTick] = useState(0);
@@ -84,6 +87,26 @@ export default function PDIHeader({ pdi, items, transitions = [], onTransition, 
               sx={{ fontWeight: 500 }}
             />
           </Stack>
+          {/* Assigned technicians — admins/SWs get an edit pencil so a
+              second tech can be added to a PDI already in the bay. */}
+          {(techNamesDisplay(pdi) || onEditTechs) && (
+            <Stack direction="row" alignItems="center" spacing={0.5} mt={0.75}>
+              <PersonIcon sx={{ fontSize: 15, color: 'text.secondary' }} />
+              <Typography variant="caption" color="text.secondary">
+                {techNamesDisplay(pdi)}
+              </Typography>
+              {onEditTechs && (
+                <IconButton
+                  size="small"
+                  onClick={onEditTechs}
+                  aria-label={t('detail.editTechnicians')}
+                  sx={{ p: 0.25, color: 'text.secondary' }}
+                >
+                  <EditOutlinedIcon sx={{ fontSize: 15 }} />
+                </IconButton>
+              )}
+            </Stack>
+          )}
         </Box>
 
         {/* Pass rate + timer — the headline numbers, no report needed */}

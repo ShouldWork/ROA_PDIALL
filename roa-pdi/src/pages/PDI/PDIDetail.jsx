@@ -21,7 +21,9 @@ import {
 } from '../../services/pdi';
 import { availableTransitions } from '../../utils/pdiStatus';
 import { localizedCategory } from '../../utils/localized';
+import { isAssignedTech } from '../../utils/assignment';
 import PDIHeader           from './components/PDIHeader';
+import AssignTechsDialog   from './components/AssignTechsDialog';
 import ItemCard            from './components/ItemCard';
 import AccessoryChecklist  from './components/AccessoryChecklist';
 import SuggestItemDrawer   from './components/SuggestItemDrawer';
@@ -76,15 +78,15 @@ function canEdit(pdi, userProfile) {
   if (!pdi || !userProfile) return false;
   if (['completed', 'unable_to_complete'].includes(pdi.status)) return false;
   if (userProfile.role === 'admin' || userProfile.role === 'service_writer') return true;
-  return pdi.assignedTo === userProfile.uid;
+  return isAssignedTech(pdi, userProfile.uid);
 }
 
 // Who can generate/regenerate reports. Unlike editing, this stays available
-// after completion — admins, service writers, and the assigned technician.
+// after completion — admins, service writers, and any assigned technician.
 function canGenerateReports(pdi, userProfile) {
   if (!pdi || !userProfile) return false;
   if (userProfile.role === 'admin' || userProfile.role === 'service_writer') return true;
-  return pdi.assignedTo === userProfile.uid;
+  return isAssignedTech(pdi, userProfile.uid);
 }
 
 export default function PDIDetail() {
@@ -119,9 +121,13 @@ export default function PDIDetail() {
   const [deleteOpen,   setDeleteOpen]   = useState(false);
   const [deleting,     setDeleting]     = useState(false);
   const [deleteError,  setDeleteError]  = useState('');
+  const [techsOpen,    setTechsOpen]    = useState(false);
 
   const editable    = canEdit(pdi, userProfile);
   const canDelete   = userProfile?.role === 'admin';
+  // Only the desk can change who a PDI is assigned to.
+  const canManageTechs =
+    userProfile?.role === 'admin' || userProfile?.role === 'service_writer';
   const transitions = availableTransitions(pdi?.status, userProfile?.role);
 
   // Self-heal drifted progress counters (see reconcileProgressSummary).
@@ -132,7 +138,7 @@ export default function PDIDetail() {
     const mayWrite =
       userProfile?.role === 'admin' ||
       userProfile?.role === 'service_writer' ||
-      pdi.assignedTo === userProfile?.uid;
+      isAssignedTech(pdi, userProfile?.uid);
     if (!mayWrite) return;
     reconcileProgressSummary(pdi.id ?? id, items, pdi.progressSummary).catch(() => {});
   }, [pdi, items, userProfile, id]);
@@ -328,7 +334,17 @@ export default function PDIDetail() {
         transitioning={transitioning}
         canDelete={canDelete}
         onDelete={() => setDeleteOpen(true)}
+        onEditTechs={canManageTechs ? () => setTechsOpen(true) : null}
       />
+
+      {/* Mounted only while open so its selection re-seeds from the PDI. */}
+      {canManageTechs && techsOpen && (
+        <AssignTechsDialog
+          open
+          onClose={() => setTechsOpen(false)}
+          pdi={pdi}
+        />
+      )}
 
       {transError && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setTransError('')}>

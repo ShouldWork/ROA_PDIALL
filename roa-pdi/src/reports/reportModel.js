@@ -1,6 +1,7 @@
 import { getProgressStats } from '../utils/pdiStatus';
 import { groupItemsByCategory } from '../services/template';
 import { formatTimestamp } from '../utils/time';
+import { techNamesDisplay } from '../utils/assignment';
 
 // Customer-facing manufacturer labels. The raw codes (PAUSE/MDC) are internal.
 const MFR_LABELS = {
@@ -35,7 +36,7 @@ export function buildReportModel(pdi, items) {
     roNumber:          pdi.repairOrderNumber,
     manufacturer:      pdi.manufacturer,
     manufacturerLabel: MFR_LABELS[pdi.manufacturer] ?? pdi.manufacturer,
-    technicianName:    pdi.technicianName || '—',
+    technicianName:    techNamesDisplay(pdi) || '—',
     status:            pdi.status,
     createdAt:         formatTimestamp(pdi.createdAt),
     completedAt:       formatTimestamp(pdi.completedAt),

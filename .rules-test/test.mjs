@@ -18,6 +18,14 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   await setDoc(doc(db, 'pdis', 'p1'),    { repairOrderNumber: 'RO1', status: 'in_progress', assignedTo: TECH });
   await setDoc(doc(db, 'pdis', 'p1', 'items', 'i1'), { category: 'Exterior', sort: 1, result: null, note: null, assignedTo: TECH });
   await setDoc(doc(db, 'pdis', 'p1', 'items', 'i2'), { category: 'Interior', sort: 2, result: null, note: null, assignedTo: TECH });
+  // Multi-tech PDI: tech1 primary, tech2 second. Items only denormalize the
+  // primary uid — exactly what createPDI writes after the multi-tech change.
+  await setDoc(doc(db, 'pdis', 'p2'), {
+    repairOrderNumber: 'RO2', status: 'in_progress',
+    assignedTo: TECH, techIds: [TECH, 'tech2'], techNames: ['Tech One', 'Tech Two'],
+  });
+  await setDoc(doc(db, 'pdis', 'p2', 'items', 'i1'), { category: 'Exterior', sort: 1, result: null, note: null, assignedTo: TECH });
+  await setDoc(doc(db, 'users', 'tech3'), { active: true, role: 'technician', displayName: 'Tech Three' });
 });
 
 const techDb = env.authenticatedContext(TECH).firestore();
@@ -56,6 +64,37 @@ await check('service_writer LIST items unfiltered allowed',
 // 5. Sanity: tech can still write result + note to their item
 await check('tech UPDATE item result+note allowed',
   assertSucceeds(updateDoc(doc(techDb, 'pdis', 'p1', 'items', 'i1'), { result: 'fail', note: 'broken latch' })));
+
+// ── Multi-tech (techIds) ──────────────────────────────────────────────────
+const tech2Db = env.authenticatedContext('tech2').firestore();
+const tech3Db = env.authenticatedContext('tech3').firestore();
+
+// 6. Second tech (in techIds, not assignedTo) has full working access
+await check('second tech GET pdis/p2 allowed',
+  assertSucceeds(getDoc(doc(tech2Db, 'pdis', 'p2'))));
+await check('second tech LIST p2 by techIds array-contains allowed',
+  assertSucceeds(getDocs(query(collection(tech2Db, 'pdis'),
+    where('techIds', 'array-contains', 'tech2')))));
+await check('second tech LIST p2 items (unfiltered) allowed',
+  assertSucceeds(getDocs(query(collection(tech2Db, 'pdis', 'p2', 'items'), orderBy('category'), orderBy('sort')))));
+await check('second tech UPDATE p2 item allowed (parent techIds lookup)',
+  assertSucceeds(updateDoc(doc(tech2Db, 'pdis', 'p2', 'items', 'i1'), { result: 'pass' })));
+await check('second tech UPDATE p2 doc allowed (status/progress writes)',
+  assertSucceeds(updateDoc(doc(tech2Db, 'pdis', 'p2'), { status: 'paused' })));
+
+// 7. Primary tech on a multi-tech PDI keeps working
+await check('primary tech GET pdis/p2 allowed',
+  assertSucceeds(getDoc(doc(techDb, 'pdis', 'p2'))));
+await check('primary tech UPDATE p2 item allowed',
+  assertSucceeds(updateDoc(doc(techDb, 'pdis', 'p2', 'items', 'i1'), { result: 'fail' })));
+
+// 8. A tech NOT on the PDI is still locked out
+await check('uninvolved tech GET pdis/p2 DENIED',
+  assertFails(getDoc(doc(tech3Db, 'pdis', 'p2'))));
+await check('uninvolved tech LIST p2 items DENIED',
+  assertFails(getDocs(query(collection(tech3Db, 'pdis', 'p2', 'items'), orderBy('category'), orderBy('sort')))));
+await check('uninvolved tech UPDATE p2 item DENIED',
+  assertFails(updateDoc(doc(tech3Db, 'pdis', 'p2', 'items', 'i1'), { result: 'pass' })));
 
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);

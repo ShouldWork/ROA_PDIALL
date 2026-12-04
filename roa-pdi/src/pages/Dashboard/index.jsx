@@ -17,6 +17,7 @@ import { useAuth }     from '../../contexts/AuthContext';
 import { STATUS_CONFIG, passRateColor } from '../../utils/pdiStatus';
 import { formatDate }  from '../../utils/time';
 import { getMfrChipSx } from '../../utils/manufacturers';
+import { techNamesDisplay } from '../../utils/assignment';
 import { DISPLAY_FONT, MONO_FONT } from '../../theme';
 import StatSpine from '../../components/StatSpine';
 import useSlashFocus from '../../hooks/useSlashFocus';
@@ -148,11 +149,11 @@ function PDICard({ pdi, onClick, isDark }) {
           </Stack>
 
           <Stack direction="row" spacing={2} mb={started ? 1.5 : 0}>
-            {pdi.technicianName && (
+            {techNamesDisplay(pdi) && (
               <Stack direction="row" alignItems="center" spacing={0.5}>
                 <PersonIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
                 <Typography variant="caption" color="text.secondary">
-                  {pdi.technicianName}
+                  {techNamesDisplay(pdi)}
                 </Typography>
               </Stack>
             )}

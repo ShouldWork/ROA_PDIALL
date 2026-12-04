@@ -21,7 +21,9 @@ export function usePDIList() {
 
     const constraints = [orderBy('createdAt', 'desc')];
     if (isTech) {
-      constraints.unshift(where('assignedTo', '==', user.uid));
+      // techIds holds every assigned tech (primary first); existing PDIs
+      // were backfilled with techIds = [assignedTo] at the multi-tech rollout.
+      constraints.unshift(where('techIds', 'array-contains', user.uid));
     }
 
     const q = query(collection(db, 'pdis'), ...constraints);

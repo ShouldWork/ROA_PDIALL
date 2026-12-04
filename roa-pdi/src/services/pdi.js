@@ -20,10 +20,14 @@ export async function isRONumberUnique(roNumber) {
 
 /**
  * Create a new PDI and batch-write all template items as subcollection docs.
- * - technicianName is denormalized for display without extra lookups.
+ * - techs is the full technician list [{ id, name }], primary first.
+ *   techIds/techNames are the multi-tech source of truth; assignedTo and
+ *   technicianName stay maintained (primary tech) for old clients, rules
+ *   fast paths, and reports.
  * - progressSummary is denormalized on the PDI doc so the dashboard can
  *   show progress without loading any subcollection data.
- * - assignedTo is denormalized onto each item for Firestore rules.
+ * - The PRIMARY tech's uid is denormalized onto each item for Firestore
+ *   rules; a second tech authorizes via the rules' parent-PDI lookup.
  *
  * C3: Atomic creation — the PDI doc and all items are written in the same
  * batch(es). The PDI ref is pre-allocated with doc() so it can be included
@@ -31,10 +35,11 @@ export async function isRONumberUnique(roNumber) {
  * If any batch fails the PDI document is never committed.
  */
 export async function createPDI(
-  { repairOrderNumber, manufacturer, assignedTo, technicianName, createdBy },
+  { repairOrderNumber, manufacturer, techs, createdBy },
   templateItems,
 ) {
   const checklistTotal = templateItems.filter((i) => !i.isAccessory).length;
+  const assignedTo = techs[0].id;
 
   // Pre-allocate the PDI ref — no Firestore call, just generates a local ID.
   const pdiRef = doc(collection(db, 'pdis'));
@@ -43,8 +48,10 @@ export async function createPDI(
     repairOrderNumber: repairOrderNumber.trim(),
     manufacturer,
     status:            'not_started',
-    assignedTo,
-    technicianName,                   // denormalized for dashboard display
+    assignedTo,                       // primary tech (legacy shape, kept in sync)
+    technicianName:    techs[0].name, // denormalized for dashboard display
+    techIds:           techs.map((t) => t.id),
+    techNames:         techs.map((t) => t.name),
     createdBy,
     createdAt:         serverTimestamp(),
     startedAt:         null,
@@ -110,6 +117,41 @@ export async function createPDI(
   }
 
   return pdiRef.id;
+}
+
+// ── Assignment ────────────────────────────────────────────────────────────────
+
+/**
+ * Replace a PDI's technician list (Admin / Service Writer only, enforced by
+ * rules through the normal update path). techs = [{ id, name }], primary
+ * first. If the primary changed, the denormalized uid on every item is
+ * re-pointed so the rules' single-doc fast path keeps matching.
+ */
+export async function updateAssignedTechs(pdiId, techs) {
+  const pdiRef = doc(db, 'pdis', pdiId);
+  const snap   = await getDoc(pdiRef);
+  if (!snap.exists()) throw new Error('PDI not found');
+  const prevPrimary = snap.data().assignedTo;
+  const primary     = techs[0];
+
+  await updateDoc(pdiRef, {
+    assignedTo:     primary.id,
+    technicianName: primary.name,
+    techIds:        techs.map((t) => t.id),
+    techNames:      techs.map((t) => t.name),
+  });
+
+  if (prevPrimary !== primary.id) {
+    const itemsSnap = await getDocs(collection(db, 'pdis', pdiId, 'items'));
+    const BATCH_SIZE = 490;
+    for (let i = 0; i < itemsSnap.docs.length; i += BATCH_SIZE) {
+      const batch = writeBatch(db);
+      for (const d of itemsSnap.docs.slice(i, i + BATCH_SIZE)) {
+        batch.update(d.ref, { assignedTo: primary.id });
+      }
+      await batch.commit();
+    }
+  }
 }
 
 // ── Status transitions ────────────────────────────────────────────────────────

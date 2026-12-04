@@ -114,6 +114,12 @@ const resources = {
         sortFails: 'Fails first',
         sortIncomplete: 'Incomplete first',
         noMatch: 'No items match this filter.',
+        editTechnicians: 'Edit technicians',
+        techsDialogTitle: 'Assigned technicians',
+        techsPrimaryHint: 'Tap to add or remove. The first technician selected is the primary.',
+        techsPrimary: 'Primary',
+        techsAtLeastOne: 'Assign at least one technician.',
+        errorTechs: 'Failed to update technicians. Please try again.',
       },
       item: {
         pass: 'Pass',
@@ -168,6 +174,7 @@ const resources = {
       },
       common: {
         cancel: 'Cancel',
+        save: 'Save',
         saving: 'Saving…',
         clear: 'Clear',
       },
@@ -267,6 +274,12 @@ const resources = {
         sortFails: 'Fallas primero',
         sortIncomplete: 'Pendientes primero',
         noMatch: 'Ningún ítem coincide con este filtro.',
+        editTechnicians: 'Editar técnicos',
+        techsDialogTitle: 'Técnicos asignados',
+        techsPrimaryHint: 'Toca para agregar o quitar. El primer técnico seleccionado es el principal.',
+        techsPrimary: 'Principal',
+        techsAtLeastOne: 'Asigna al menos un técnico.',
+        errorTechs: 'No se pudieron actualizar los técnicos. Inténtalo de nuevo.',
       },
       item: {
         pass: 'Pasa',
@@ -321,6 +334,7 @@ const resources = {
       },
       common: {
         cancel: 'Cancelar',
+        save: 'Guardar',
         saving: 'Guardando…',
         clear: 'Limpiar',
       },

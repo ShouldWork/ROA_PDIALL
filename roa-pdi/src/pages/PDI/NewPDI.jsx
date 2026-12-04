@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Box, Typography, Card, CardContent, TextField, Button,
   MenuItem, Select, FormControl, InputLabel, FormHelperText,
-  Stack, Alert, CircularProgress, Divider, Chip, useTheme,
+  Stack, Alert, CircularProgress, Divider, Chip, Checkbox, useTheme,
 } from '@mui/material';
 import ArrowBackIcon   from '@mui/icons-material/ArrowBack';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -27,7 +27,8 @@ export default function NewPDI() {
 
   const [roNumber,     setRONumber]     = useState('');
   const [manufacturer, setManufacturer] = useState('');
-  const [assignedTo,   setAssignedTo]   = useState('');
+  // Selection order is kept: the first tech picked is the primary tech.
+  const [assignedTechs, setAssignedTechs] = useState([]);
   const [errors,       setErrors]       = useState({});
   const [roChecking,   setROChecking]   = useState(false);
   const [roValid,      setROValid]      = useState(null); // null | true | false
@@ -90,7 +91,7 @@ export default function NewPDI() {
     if (!roNumber.trim())  e.roNumber     = 'Repair Order number is required.';
     if (roValid === false) e.roNumber     = 'This RO number already exists.';
     if (!manufacturer)     e.manufacturer = 'Select a manufacturer.';
-    if (!assignedTo)       e.assignedTo   = 'Assign to a technician.';
+    if (!assignedTechs.length) e.assignedTo = 'Assign at least one technician.';
     setErrors(e);
     return Object.keys(e).length === 0;
   }
@@ -105,13 +106,15 @@ export default function NewPDI() {
       const items = activeTemplate?.items?.length
         ? activeTemplate.items
         : await fetchTemplateItems(manufacturer);
-      const tech  = technicians.find((t) => t.id === assignedTo);
+      const techs = assignedTechs.map((uid) => {
+        const t = technicians.find((x) => x.id === uid);
+        return { id: uid, name: t?.displayName ?? '' };
+      });
       const pdiId = await createPDI(
         {
           repairOrderNumber: roNumber.trim(),
           manufacturer,
-          assignedTo,
-          technicianName: tech?.displayName ?? '',
+          techs,
           createdBy: user.uid,
         },
         items,
@@ -147,7 +150,7 @@ export default function NewPDI() {
         Create New PDI
       </Typography>
       <Typography variant="body2" color="text.secondary" mb={3}>
-        Enter the Repair Order number and assign a technician to begin.
+        Enter the Repair Order number and assign one or more technicians to begin.
       </Typography>
 
       {submitError && (
@@ -213,27 +216,35 @@ export default function NewPDI() {
 
               <Divider />
 
-              {/* Technician */}
+              {/* Technicians — multi-select so two techs can share one PDI.
+                  MUI appends newly picked values, so the first tech chosen
+                  stays first and becomes the primary tech. */}
               <FormControl fullWidth required error={!!errors.assignedTo}>
-                <InputLabel>Assign Technician</InputLabel>
+                <InputLabel>Assign Technicians</InputLabel>
                 <Select
-                  value={assignedTo}
-                  label="Assign Technician"
-                  onChange={(e) => setAssignedTo(e.target.value)}
+                  multiple
+                  value={assignedTechs}
+                  label="Assign Technicians"
+                  onChange={(e) => setAssignedTechs(e.target.value)}
                   disabled={techLoading}
+                  renderValue={(ids) => ids
+                    .map((id) => technicians.find((t) => t.id === id)?.displayName ?? '')
+                    .filter(Boolean)
+                    .join(' + ')}
                 >
                   {technicians.length === 0 && !techLoading && (
                     <MenuItem disabled>No active technicians</MenuItem>
                   )}
                   {technicians.map((t) => (
                     <MenuItem key={t.id} value={t.id}>
+                      <Checkbox checked={assignedTechs.includes(t.id)} size="small" sx={{ py: 0, pl: 0 }} />
                       {t.displayName}
                     </MenuItem>
                   ))}
                 </Select>
-                {errors.assignedTo && (
-                  <FormHelperText>{errors.assignedTo}</FormHelperText>
-                )}
+                <FormHelperText>
+                  {errors.assignedTo || 'Pick one or more. The first selected is the primary technician.'}
+                </FormHelperText>
               </FormControl>
 
               <Button
