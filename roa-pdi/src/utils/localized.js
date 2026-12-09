@@ -20,3 +20,13 @@ export function localizedSubcategory(item) {
 export function localizedCategory(name, sampleItem) {
   return (es() && sampleItem?.category_es) || name || '';
 }
+
+// ── Knowledge Base articles (same canonical-English model) ────────────────────
+
+export function localizedKbTitle(article) {
+  return (es() && article?.title_es) || article?.title || '';
+}
+
+export function localizedKbBody(article) {
+  return (es() && article?.body_es) || article?.body || '';
+}

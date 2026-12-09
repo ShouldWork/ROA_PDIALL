@@ -8,6 +8,7 @@ import {
 import DashboardIcon     from '@mui/icons-material/Dashboard';
 import AssignmentAddIcon from '@mui/icons-material/AssignmentAdd';
 import ListAltIcon       from '@mui/icons-material/ListAlt';
+import MenuBookIcon      from '@mui/icons-material/MenuBook';
 import PeopleIcon        from '@mui/icons-material/People';
 import BarChartIcon      from '@mui/icons-material/BarChart';
 import WifiOffIcon       from '@mui/icons-material/WifiOff';
@@ -31,6 +32,7 @@ const DRAWER_WIDTH = 220;
 const ALL_NAV_ITEMS = [
   { labelKey: 'nav.dashboard', Icon: DashboardIcon,     path: '/',                groupKey: 'nav.shopFloor', roles: ['admin', 'service_writer', 'technician'] },
   { labelKey: 'nav.newPdi',    Icon: AssignmentAddIcon, path: '/pdi/new',         groupKey: 'nav.shopFloor', roles: ['admin', 'service_writer'] },
+  { labelKey: 'nav.reference', Icon: MenuBookIcon,      path: '/kb',              groupKey: 'nav.shopFloor', roles: ['admin', 'service_writer', 'technician'] },
   { labelKey: 'nav.template',  Icon: ListAltIcon,       path: '/template',        groupKey: 'nav.office',    roles: ['admin', 'service_writer'] },
   { labelKey: 'nav.users',     Icon: PeopleIcon,        path: '/admin/users',     groupKey: 'nav.office',    roles: ['admin'] },
   { labelKey: 'nav.analytics', Icon: BarChartIcon,      path: '/admin/analytics', groupKey: 'nav.office',    roles: ['admin'] },

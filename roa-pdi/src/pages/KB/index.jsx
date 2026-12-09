@@ -1,0 +1,261 @@
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Box, Typography, Tabs, Tab, Button, Skeleton, Alert, Stack, Card,
+  CardActionArea, Chip, Fab, TextField, InputAdornment, useTheme,
+} from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
+import SearchIcon from '@mui/icons-material/Search';
+import AttachFileIcon from '@mui/icons-material/AttachFile';
+import { useTranslation } from 'react-i18next';
+import dayjs from 'dayjs';
+import { useAuth } from '../../contexts/AuthContext';
+import useSlashFocus from '../../hooks/useSlashFocus';
+import { subscribeKbArticles, KB_SECTIONS } from '../../services/kb';
+import { getMfrChipSx } from '../../utils/manufacturers';
+import { localizedKbTitle, localizedKbBody } from '../../utils/localized';
+import { MONO_FONT, FADE_RISE } from '../../theme';
+import ArticleFormDrawer from './components/ArticleFormDrawer';
+
+/** First line of the body that is actual prose, for the card snippet. */
+function snippet(body) {
+  for (const raw of (body ?? '').split('\n')) {
+    const line = raw.trim().replace(/^##\s+|^[-*]\s+|^\d+[.)]\s+/, '');
+    if (line) return line;
+  }
+  return '';
+}
+
+export default function KBPage() {
+  const { isAdmin, isServiceWriter } = useAuth();
+  const { t }        = useTranslation();
+  const navigate     = useNavigate();
+  const theme        = useTheme();
+  const isDark       = theme.palette.mode === 'dark';
+  const canEdit      = isAdmin || isServiceWriter;
+
+  const [articles, setArticles] = useState([]);
+  const [loading,  setLoading]  = useState(true);
+  const [error,    setError]    = useState('');
+
+  const [activeTab,  setActiveTab]  = useState(0); // 0 = All, then KB_SECTIONS
+  const [searchTerm, setSearchTerm] = useState('');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const searchRef = useSlashFocus();
+
+  useEffect(() => {
+    const unsub = subscribeKbArticles(
+      (list) => { setArticles(list); setLoading(false); },
+      ()     => { setError(t('kb.loadError')); setLoading(false); },
+    );
+    return unsub;
+  }, [t]);
+
+  const section = activeTab === 0 ? null : KB_SECTIONS[activeTab - 1];
+
+  const visible = useMemo(() => {
+    let list = section ? articles.filter((a) => a.section === section) : articles;
+    const term = searchTerm.trim().toLowerCase();
+    if (term) {
+      list = list.filter((a) =>
+        [a.title, a.title_es, a.body, a.body_es]
+          .some((field) => (field ?? '').toLowerCase().includes(term)));
+    }
+    return list;
+  }, [articles, section, searchTerm]);
+
+  const openNew = useCallback(() => setDrawerOpen(true), []);
+
+  return (
+    <Box sx={{ pb: 2 }}>
+      {/* Page header */}
+      <Stack direction="row" alignItems="center" justifyContent="space-between" mb={3}>
+        <Box>
+          <Typography variant="h5" fontWeight={700}>{t('kb.title')}</Typography>
+          <Typography variant="body2" color="text.secondary">{t('kb.subtitle')}</Typography>
+        </Box>
+        {canEdit && (
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={openNew}
+            size="large"
+            sx={{ display: { xs: 'none', md: 'inline-flex' } }}
+          >
+            {t('kb.newArticle')}
+          </Button>
+        )}
+      </Stack>
+
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+
+      {/* Section tabs with counts */}
+      <Card sx={{ mb: 2 }}>
+        <Tabs
+          value={activeTab}
+          onChange={(_, v) => setActiveTab(v)}
+          variant="scrollable"
+          allowScrollButtonsMobile
+          sx={{ px: 1, '& .MuiTab-root': { minWidth: 'unset', fontSize: 13, px: 2 } }}
+        >
+          {[null, ...KB_SECTIONS].map((sec, idx) => {
+            const count = sec
+              ? articles.filter((a) => a.section === sec).length
+              : articles.length;
+            return (
+              <Tab
+                key={sec ?? 'all'}
+                label={
+                  <Stack direction="row" spacing={0.75} alignItems="center">
+                    <span>{sec ? t(`kb.sections.${sec}`) : t('kb.allSections')}</span>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        bgcolor: 'action.selected', borderRadius: 10, px: 0.75,
+                        lineHeight: '18px', fontWeight: 600, fontSize: 11,
+                        fontFamily: MONO_FONT,
+                      }}
+                    >
+                      {count}
+                    </Typography>
+                  </Stack>
+                }
+                value={idx}
+              />
+            );
+          })}
+        </Tabs>
+      </Card>
+
+      {/* Search */}
+      {!loading && (
+        <TextField
+          size="small"
+          placeholder={t('kb.search')}
+          inputProps={{ 'aria-label': t('kb.searchAria') }}
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          inputRef={searchRef}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon fontSize="small" />
+              </InputAdornment>
+            ),
+          }}
+          sx={{ maxWidth: 420, width: '100%', mb: 2 }}
+        />
+      )}
+
+      {/* Loading skeletons */}
+      {loading && (
+        <Box>
+          {[1, 2, 3].map((n) => (
+            <Skeleton key={n} variant="rectangular" height={96} sx={{ borderRadius: 2, mb: 1 }} />
+          ))}
+        </Box>
+      )}
+
+      {/* Article cards */}
+      {!loading && (
+        <Box
+          key={`${activeTab}-${searchTerm}`}
+          sx={{
+            ...FADE_RISE,
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' },
+            gap: 1.5,
+          }}
+        >
+          {visible.map((article) => {
+            const body = localizedKbBody(article);
+            const attachmentCount = article.attachments?.length ?? 0;
+            return (
+              <Card key={article.id}>
+                <CardActionArea
+                  onClick={() => navigate(`/kb/${article.id}`)}
+                  sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}
+                >
+                  <Stack direction="row" spacing={0.75} mb={1} flexWrap="wrap" useFlexGap>
+                    <Chip
+                      label={t(`kb.sections.${article.section}`)}
+                      size="small"
+                      variant="outlined"
+                      sx={{ fontWeight: 600 }}
+                    />
+                    {(article.manufacturers ?? []).map((mfr) => (
+                      <Chip key={mfr} label={mfr} size="small" sx={{ fontWeight: 600, ...getMfrChipSx(mfr, isDark) }} />
+                    ))}
+                  </Stack>
+
+                  <Typography variant="subtitle1" fontWeight={600} sx={{ lineHeight: 1.3, mb: 0.5 }}>
+                    {localizedKbTitle(article)}
+                  </Typography>
+
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                    sx={{
+                      mb: 1, flex: 1,
+                      display: '-webkit-box', WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                    }}
+                  >
+                    {snippet(body)}
+                  </Typography>
+
+                  <Stack direction="row" alignItems="center" spacing={1.5}>
+                    {attachmentCount > 0 && (
+                      <Stack direction="row" alignItems="center" spacing={0.25}>
+                        <AttachFileIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
+                        <Typography variant="caption" sx={{ fontFamily: MONO_FONT, color: 'text.secondary' }}>
+                          {attachmentCount}
+                        </Typography>
+                      </Stack>
+                    )}
+                    {article.updatedAt?.toDate && (
+                      <Typography variant="caption" sx={{ fontFamily: MONO_FONT, color: 'text.secondary' }}>
+                        {dayjs(article.updatedAt.toDate()).format('MMM D, YYYY')}
+                      </Typography>
+                    )}
+                  </Stack>
+                </CardActionArea>
+              </Card>
+            );
+          })}
+        </Box>
+      )}
+
+      {/* Empty states: say what to do */}
+      {!loading && !error && visible.length === 0 && (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 4, textAlign: 'center' }}>
+          {searchTerm.trim()
+            ? t('kb.emptySearch')
+            : canEdit ? t('kb.emptyCreate') : t('kb.empty')}
+        </Typography>
+      )}
+
+      {/* New article FAB (phones) */}
+      {canEdit && (
+        <Fab
+          color="primary"
+          onClick={openNew}
+          aria-label={t('kb.newArticle')}
+          sx={{
+            position: 'fixed', bottom: { xs: 80, md: 24 }, right: 16,
+            zIndex: 1200, display: { xs: 'flex', md: 'none' },
+          }}
+        >
+          <AddIcon />
+        </Fab>
+      )}
+
+      <ArticleFormDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        article={null}
+        defaultSection={section}
+      />
+    </Box>
+  );
+}

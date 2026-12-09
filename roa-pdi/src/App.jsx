@@ -17,6 +17,8 @@ const Dashboard     = lazy(() => import('./pages/Dashboard'));
 const NewPDI        = lazy(() => import('./pages/PDI/NewPDI'));
 const PDIDetail     = lazy(() => import('./pages/PDI/PDIDetail'));
 const TemplatePage  = lazy(() => import('./pages/Template'));
+const KBPage        = lazy(() => import('./pages/KB'));
+const KBArticlePage = lazy(() => import('./pages/KB/ArticlePage'));
 const UsersPage     = lazy(() => import('./pages/Admin/Users'));
 const AnalyticsPage = lazy(() => import('./pages/Admin/Analytics'));
 
@@ -54,6 +56,11 @@ export default function App() {
 
                   {/* PDI detail — all active roles (guard inside page) */}
                 <Route path="pdi/:id" element={<PDIDetail />} />
+
+                {/* Knowledge Base — all active roles read; editing is
+                    gated inside the pages (admin + service writer) */}
+                <Route path="kb" element={<KBPage />} />
+                <Route path="kb/:id" element={<KBArticlePage />} />
 
                 {/* Service Writer + Admin only */}
                   <Route
