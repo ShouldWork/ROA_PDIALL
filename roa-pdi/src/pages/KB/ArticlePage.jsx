@@ -6,6 +6,7 @@ import {
   useTheme, CircularProgress,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import AddCommentIcon from '@mui/icons-material/AddComment';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
@@ -19,6 +20,7 @@ import { MONO_FONT, FADE_RISE } from '../../theme';
 import { localizedKbTitle, localizedKbBody } from '../../utils/localized';
 import ProseBody from './components/ProseBody';
 import ArticleFormDrawer from './components/ArticleFormDrawer';
+import SuggestEditDrawer from './components/SuggestEditDrawer';
 
 function formatSize(bytes) {
   if (!bytes) return '';
@@ -38,6 +40,7 @@ export default function ArticlePage() {
   const [article, setArticle] = useState(undefined); // undefined = loading, null = missing
   const [error,   setError]   = useState('');
   const [drawerOpen,    setDrawerOpen]    = useState(false);
+  const [suggestOpen,   setSuggestOpen]   = useState(false);
   const [confirmOpen,   setConfirmOpen]   = useState(false);
   const [deleting,      setDeleting]      = useState(false);
 
@@ -199,6 +202,17 @@ export default function ArticlePage() {
               </Stack>
             </Box>
           )}
+
+          {/* Suggest a change — the technician's counterpart to the office's
+              edit button. Goes to the kb_suggestions review queue. */}
+          <Button
+            variant="outlined"
+            startIcon={<AddCommentIcon />}
+            onClick={() => setSuggestOpen(true)}
+            sx={{ mt: 3 }}
+          >
+            {t('kb.suggest.button')}
+          </Button>
         </Box>
       )}
 
@@ -207,6 +221,15 @@ export default function ArticlePage() {
         <ArticleFormDrawer
           open={drawerOpen}
           onClose={() => setDrawerOpen(false)}
+          article={article}
+        />
+      )}
+
+      {/* Suggest-a-change drawer (any active user) */}
+      {article && (
+        <SuggestEditDrawer
+          open={suggestOpen}
+          onClose={() => setSuggestOpen(false)}
           article={article}
         />
       )}

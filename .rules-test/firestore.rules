@@ -90,6 +90,23 @@ service cloud.firestore {
       allow write: if isSignedIn() && isAdminOrSW();
     }
 
+    // Knowledge Base articles (PDI app: tech reference, troubleshooting,
+    // manuals, R & D). Read by every active user, written by the office.
+    match /kb_articles/{articleId} {
+      allow read:  if isSignedIn() && isActiveUser();
+      allow write: if isSignedIn() && isAdminOrSW();
+    }
+
+    // Knowledge Base suggestions (PDI app): any active user may suggest an
+    // edit or a new article; the office reviews. Mirrors
+    // suggested_template_items below.
+    match /kb_suggestions/{suggId} {
+      allow read:   if isSignedIn() && isAdminOrSW();
+      allow create: if isSignedIn() && isActiveUser();
+      allow update: if isSignedIn() && isAdminOrSW();
+      allow delete: if isAdmin();
+    }
+
     match /suggested_template_items/{suggId} {
       allow read: if isSignedIn() && isAdminOrSW();
       allow create: if isSignedIn() && isActiveUser();

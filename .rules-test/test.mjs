@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, setDoc, collection, query, orderBy, where, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, collection, query, orderBy, where, updateDoc, deleteDoc } from 'firebase/firestore';
 import { readFileSync } from 'node:fs';
 
 const TECH = 'tech1';
@@ -95,6 +95,74 @@ await check('uninvolved tech LIST p2 items DENIED',
   assertFails(getDocs(query(collection(tech3Db, 'pdis', 'p2', 'items'), orderBy('category'), orderBy('sort')))));
 await check('uninvolved tech UPDATE p2 item DENIED',
   assertFails(updateDoc(doc(tech3Db, 'pdis', 'p2', 'items', 'i1'), { result: 'pass' })));
+
+// ── Knowledge Base (kb_articles) ──────────────────────────────────────────
+await env.withSecurityRulesDisabled(async (ctx) => {
+  await setDoc(doc(ctx.firestore(), 'kb_articles', 'a1'),
+    { title: 'Axle torque spec', category: 'tech_reference', updatedAt: 1 });
+  await setDoc(doc(ctx.firestore(), 'users', 'inactive1'),
+    { active: false, role: 'technician', displayName: 'Gone Tech' });
+});
+
+// 9. Every active role can read; the app's list query works
+await check('tech GET kb article allowed',
+  assertSucceeds(getDoc(doc(techDb, 'kb_articles', 'a1'))));
+await check('tech LIST kb_articles orderBy(updatedAt desc) allowed',
+  assertSucceeds(getDocs(query(collection(techDb, 'kb_articles'), orderBy('updatedAt', 'desc')))));
+await check('service_writer GET kb article allowed',
+  assertSucceeds(getDoc(doc(swDb, 'kb_articles', 'a1'))));
+
+// 10. Writes are office-only
+await check('service_writer CREATE kb article allowed',
+  assertSucceeds(setDoc(doc(swDb, 'kb_articles', 'a2'),
+    { title: 'Winterizing', category: 'troubleshooting', updatedAt: 2 })));
+await check('tech CREATE kb article DENIED',
+  assertFails(setDoc(doc(techDb, 'kb_articles', 'a3'), { title: 'nope', updatedAt: 3 })));
+await check('tech UPDATE kb article DENIED',
+  assertFails(updateDoc(doc(techDb, 'kb_articles', 'a1'), { title: 'edited' })));
+
+// 11. Inactive and anonymous users are locked out
+await check('inactive user GET kb article DENIED',
+  assertFails(getDoc(doc(env.authenticatedContext('inactive1').firestore(), 'kb_articles', 'a1'))));
+await check('unauthenticated GET kb article DENIED',
+  assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'kb_articles', 'a1'))));
+
+// ── Knowledge Base suggestions (kb_suggestions) ───────────────────────────
+await env.withSecurityRulesDisabled(async (ctx) => {
+  await setDoc(doc(ctx.firestore(), 'kb_suggestions', 's1'), {
+    articleId: 'a1', articleTitle: 'Axle torque spec',
+    text: 'Torque value changed in 2026 models', suggestedBy: TECH,
+    suggestedByName: 'Tech One', status: 'pending', createdAt: 1,
+  });
+});
+
+// 12. Any active user can suggest; the app's pending query works for office
+await check('tech CREATE kb suggestion allowed',
+  assertSucceeds(setDoc(doc(techDb, 'kb_suggestions', 's2'),
+    { articleId: null, articleTitle: '', text: 'Need a generator article',
+      suggestedBy: TECH, suggestedByName: 'Tech One', status: 'pending', createdAt: 2 })));
+await check('service_writer LIST pending kb_suggestions allowed',
+  assertSucceeds(getDocs(query(collection(swDb, 'kb_suggestions'),
+    where('status', '==', 'pending')))));
+await check('service_writer UPDATE kb suggestion (resolve) allowed',
+  assertSucceeds(updateDoc(doc(swDb, 'kb_suggestions', 's1'),
+    { status: 'done', reviewedBy: 'sw1' })));
+
+// 13. Techs cannot read the queue or touch others' suggestions
+await check('tech GET kb suggestion DENIED',
+  assertFails(getDoc(doc(techDb, 'kb_suggestions', 's1'))));
+await check('tech UPDATE kb suggestion DENIED',
+  assertFails(updateDoc(doc(techDb, 'kb_suggestions', 's1'), { status: 'done' })));
+await check('service_writer DELETE kb suggestion DENIED (admin only)',
+  assertFails(deleteDoc(doc(swDb, 'kb_suggestions', 's1'))));
+
+// 14. Inactive and anonymous users cannot suggest
+await check('inactive user CREATE kb suggestion DENIED',
+  assertFails(setDoc(doc(env.authenticatedContext('inactive1').firestore(), 'kb_suggestions', 's3'),
+    { text: 'nope', status: 'pending' })));
+await check('unauthenticated CREATE kb suggestion DENIED',
+  assertFails(setDoc(doc(env.unauthenticatedContext().firestore(), 'kb_suggestions', 's4'),
+    { text: 'nope', status: 'pending' })));
 
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);

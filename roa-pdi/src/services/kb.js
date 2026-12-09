@@ -1,6 +1,6 @@
 import {
-  collection, doc, query, orderBy, onSnapshot,
-  setDoc, updateDoc, deleteDoc, serverTimestamp,
+  collection, doc, query, orderBy, where, onSnapshot,
+  addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp,
 } from 'firebase/firestore';
 import {
   ref as storageRef, uploadBytesResumable, getDownloadURL, deleteObject,
@@ -131,6 +131,55 @@ export function uploadKbAttachment(articleId, file, onProgress) {
         });
       },
     );
+  });
+}
+
+// ── Suggestions ───────────────────────────────────────────────────────────────
+//
+// Technicians cannot edit articles, so they suggest instead (kb_suggestions
+// collection, mirroring the PDI template suggestion flow). The office sees a
+// pending-count badge on the KB page and marks each one done or dismissed
+// after acting on it — nothing is applied automatically.
+
+export const MAX_SUGGESTION_CHARS = 1000;
+
+export async function submitKbSuggestion({ articleId, articleTitle, text, suggestedBy, suggestedByName }) {
+  await addDoc(collection(db, 'kb_suggestions'), {
+    articleId:       articleId ?? null,
+    articleTitle:    articleTitle ?? '',
+    text:            text.trim(),
+    suggestedBy,
+    suggestedByName: suggestedByName ?? '',
+    status:          'pending',
+    reviewedBy:      null,
+    reviewedAt:      null,
+    createdAt:       serverTimestamp(),
+  });
+}
+
+/**
+ * Pending suggestions, newest first. Office-only (rules deny technicians).
+ * Sorted client-side so no composite index is needed.
+ */
+export function subscribeKbSuggestions(callback, onError) {
+  const q = query(collection(db, 'kb_suggestions'), where('status', '==', 'pending'));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      list.sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
+      callback(list);
+    },
+    onError ?? ((err) => console.error('KB suggestions listener error:', err)),
+  );
+}
+
+/** status: 'done' (acted on) or 'dismissed'. */
+export async function resolveKbSuggestion(suggId, uid, status) {
+  await updateDoc(doc(db, 'kb_suggestions', suggId), {
+    status,
+    reviewedBy: uid,
+    reviewedAt: serverTimestamp(),
   });
 }
 

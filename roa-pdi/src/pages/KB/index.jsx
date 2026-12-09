@@ -3,19 +3,24 @@ import { useNavigate } from 'react-router-dom';
 import {
   Box, Typography, Tabs, Tab, Button, Skeleton, Alert, Stack, Card,
   CardActionArea, Chip, Fab, TextField, InputAdornment, useTheme,
+  Badge, IconButton, Tooltip,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import AddCommentIcon from '@mui/icons-material/AddComment';
+import RateReviewOutlinedIcon from '@mui/icons-material/RateReviewOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 import { useAuth } from '../../contexts/AuthContext';
 import useSlashFocus from '../../hooks/useSlashFocus';
-import { subscribeKbArticles, KB_SECTIONS } from '../../services/kb';
+import { subscribeKbArticles, subscribeKbSuggestions, KB_SECTIONS } from '../../services/kb';
 import { getMfrChipSx } from '../../utils/manufacturers';
 import { localizedKbTitle, localizedKbBody } from '../../utils/localized';
 import { MONO_FONT, FADE_RISE } from '../../theme';
 import ArticleFormDrawer from './components/ArticleFormDrawer';
+import SuggestEditDrawer from './components/SuggestEditDrawer';
+import KbSuggestionQueue from './components/KbSuggestionQueue';
 
 /** First line of the body that is actual prose, for the card snippet. */
 function snippet(body) {
@@ -41,6 +46,9 @@ export default function KBPage() {
   const [activeTab,  setActiveTab]  = useState(0); // 0 = All, then KB_SECTIONS
   const [searchTerm, setSearchTerm] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [queueOpen,   setQueueOpen]   = useState(false);
+  const [suggestions, setSuggestions] = useState([]);
   const searchRef = useSlashFocus();
 
   useEffect(() => {
@@ -50,6 +58,12 @@ export default function KBPage() {
     );
     return unsub;
   }, [t]);
+
+  // Pending-suggestion badge — office only (rules deny technicians the read).
+  useEffect(() => {
+    if (!canEdit) return undefined;
+    return subscribeKbSuggestions(setSuggestions);
+  }, [canEdit]);
 
   const section = activeTab === 0 ? null : KB_SECTIONS[activeTab - 1];
 
@@ -74,17 +88,39 @@ export default function KBPage() {
           <Typography variant="h5" fontWeight={700}>{t('kb.title')}</Typography>
           <Typography variant="body2" color="text.secondary">{t('kb.subtitle')}</Typography>
         </Box>
-        {canEdit && (
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={openNew}
-            size="large"
-            sx={{ display: { xs: 'none', md: 'inline-flex' } }}
-          >
-            {t('kb.newArticle')}
-          </Button>
-        )}
+        <Stack direction="row" spacing={1} alignItems="center">
+          {canEdit && (
+            <>
+              {/* Pending suggestions from the shop floor */}
+              <Tooltip title={t('kb.queue.title')}>
+                <IconButton onClick={() => setQueueOpen(true)} aria-label={t('kb.queue.title')}>
+                  <Badge badgeContent={suggestions.length} color="error" max={99}>
+                    <RateReviewOutlinedIcon />
+                  </Badge>
+                </IconButton>
+              </Tooltip>
+              <Button
+                variant="contained"
+                startIcon={<AddIcon />}
+                onClick={openNew}
+                size="large"
+                sx={{ display: { xs: 'none', md: 'inline-flex' } }}
+              >
+                {t('kb.newArticle')}
+              </Button>
+            </>
+          )}
+          {!canEdit && (
+            <Button
+              variant="outlined"
+              startIcon={<AddCommentIcon />}
+              onClick={() => setSuggestOpen(true)}
+              sx={{ display: { xs: 'none', md: 'inline-flex' } }}
+            >
+              {t('kb.suggest.buttonNew')}
+            </Button>
+          )}
+        </Stack>
       </Stack>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
@@ -235,8 +271,8 @@ export default function KBPage() {
         </Typography>
       )}
 
-      {/* New article FAB (phones) */}
-      {canEdit && (
+      {/* New article FAB (phones) — suggest FAB for the shop floor */}
+      {canEdit ? (
         <Fab
           color="primary"
           onClick={openNew}
@@ -248,6 +284,19 @@ export default function KBPage() {
         >
           <AddIcon />
         </Fab>
+      ) : (
+        <Fab
+          color="secondary"
+          size="medium"
+          onClick={() => setSuggestOpen(true)}
+          aria-label={t('kb.suggest.buttonNew')}
+          sx={{
+            position: 'fixed', bottom: { xs: 80, md: 24 }, right: 16,
+            zIndex: 1200, display: { xs: 'flex', md: 'none' },
+          }}
+        >
+          <AddCommentIcon />
+        </Fab>
       )}
 
       <ArticleFormDrawer
@@ -256,6 +305,22 @@ export default function KBPage() {
         article={null}
         defaultSection={section}
       />
+
+      {/* Suggest a new article / topic (technicians) */}
+      <SuggestEditDrawer
+        open={suggestOpen}
+        onClose={() => setSuggestOpen(false)}
+        article={null}
+      />
+
+      {/* Office review queue */}
+      {canEdit && (
+        <KbSuggestionQueue
+          open={queueOpen}
+          onClose={() => setQueueOpen(false)}
+          suggestions={suggestions}
+        />
+      )}
     </Box>
   );
 }
