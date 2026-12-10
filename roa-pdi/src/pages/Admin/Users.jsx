@@ -12,7 +12,12 @@ import SearchIcon    from '@mui/icons-material/Search';
 import CheckIcon     from '@mui/icons-material/Check';
 import BlockIcon     from '@mui/icons-material/Block';
 import EditIcon      from '@mui/icons-material/Edit';
-import { subscribeAllUsers, updateUserRole, updateUserActive, activateUser } from '../../services/users';
+import PersonAddIcon from '@mui/icons-material/PersonAdd';
+import CloseIcon     from '@mui/icons-material/Close';
+import {
+  subscribeAllUsers, updateUserRole, updateUserActive, activateUser,
+  createInvite, subscribeInvites, revokeInvite,
+} from '../../services/users';
 import { formatDate } from '../../utils/time';
 import useSlashFocus from '../../hooks/useSlashFocus';
 
@@ -112,6 +117,89 @@ function ActivateDialog({ user, open, onClose, onSaved }) {
   );
 }
 
+const EMAIL_RE = /^[^@\s]+@rvsofamerica\.com$/i;
+
+/**
+ * Invite a new Team Member by email + role. No email is sent: the invite
+ * pre-authorizes the account, and their first Google sign-in lands them
+ * active with this role (AuthContext redeems the invite).
+ */
+function InviteDialog({ open, onClose, users, inviter }) {
+  const [email,  setEmail]  = useState('');
+  const [role,   setRole]   = useState('technician');
+  const [saving, setSaving] = useState(false);
+  const [error,  setError]  = useState('');
+
+  useEffect(() => {
+    if (open) { setEmail(''); setRole('technician'); setError(''); }
+  }, [open]);
+
+  async function handleInvite() {
+    const clean = email.trim().toLowerCase();
+    if (!EMAIL_RE.test(clean)) {
+      setError('Enter an @rvsofamerica.com email address.');
+      return;
+    }
+    if (users.some((u) => u.email?.toLowerCase() === clean)) {
+      setError('That person already has an account. Activate or edit them in the list below instead.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await createInvite(clean, role, inviter);
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Failed to create invite.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle>Invite Team Member</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} pt={1}>
+          <Typography variant="body2" color="text.secondary">
+            No email is sent. When they sign in with this Google account for
+            the first time, they start active with the role you pick here.
+          </Typography>
+          <TextField
+            label="Work email"
+            placeholder="name@rvsofamerica.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            size="small"
+            fullWidth
+            autoFocus
+          />
+          <FormControl fullWidth size="small">
+            <Typography variant="body2" mb={0.5}>Role</Typography>
+            <Select value={role} onChange={(e) => setRole(e.target.value)}>
+              {ROLES.map((r) => (
+                <MenuItem key={r.value} value={r.value}>{r.label}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          {error && <Alert severity="error">{error}</Alert>}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={saving}>Cancel</Button>
+        <Button
+          variant="contained"
+          onClick={handleInvite}
+          disabled={saving || !email.trim()}
+          startIcon={saving ? <CircularProgress size={14} color="inherit" /> : <PersonAddIcon />}
+        >
+          Invite
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 export default function UsersPage() {
   const { user: currentUser } = useAuth();
   const [users,   setUsers]   = useState([]);
@@ -123,6 +211,8 @@ export default function UsersPage() {
   const searchRef = useSlashFocus();
   const [saving,  setSaving]  = useState({}); // uid → true while update in-flight
   const [activateTarget, setActivateTarget] = useState(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [invites,    setInvites]    = useState([]);
 
   useEffect(() => {
     const unsub = subscribeAllUsers(
@@ -131,6 +221,16 @@ export default function UsersPage() {
     );
     return unsub;
   }, []);
+
+  useEffect(() => subscribeInvites(setInvites), []);
+
+  async function handleRevokeInvite(email) {
+    try {
+      await revokeInvite(email);
+    } catch {
+      setError('Failed to revoke invite.');
+    }
+  }
 
   const filtered = useMemo(() => {
     return users.filter((u) => {
@@ -181,13 +281,60 @@ export default function UsersPage() {
 
   return (
     <Box>
-      <Typography variant="h5" fontWeight={700} mb={0.5}>User Management</Typography>
-      <Typography variant="body2" color="text.secondary" mb={3}>
-        Activate new users and manage roles.
-      </Typography>
+      <Stack direction="row" alignItems="flex-start" justifyContent="space-between" mb={3}>
+        <Box>
+          <Typography variant="h5" fontWeight={700} mb={0.5}>User Management</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Invite and activate Team Members, and manage roles.
+          </Typography>
+        </Box>
+        <Button
+          variant="contained"
+          startIcon={<PersonAddIcon />}
+          onClick={() => setInviteOpen(true)}
+          sx={{ flexShrink: 0 }}
+        >
+          Invite
+        </Button>
+      </Stack>
 
       {error && (
         <Alert severity="error" onClose={() => setError('')} sx={{ mb: 2 }}>{error}</Alert>
+      )}
+
+      {/* Pending invites — disappear once claimed or revoked */}
+      {invites.length > 0 && (
+        <Card sx={{ mb: 2 }}>
+          <CardContent sx={{ pb: '12px !important' }}>
+            <Typography variant="subtitle2" fontWeight={700} mb={1}>
+              Pending Invites
+            </Typography>
+            <Stack spacing={0.75}>
+              {invites.map((inv) => (
+                <Stack
+                  key={inv.id}
+                  direction="row"
+                  alignItems="center"
+                  spacing={1.5}
+                  sx={{ py: 0.25 }}
+                >
+                  <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }} noWrap>
+                    {inv.email}
+                  </Typography>
+                  <RoleChip role={inv.role} />
+                  <Typography variant="caption" color="text.secondary">
+                    {formatDate(inv.createdAt)}
+                  </Typography>
+                  <Tooltip title="Revoke invite">
+                    <IconButton size="small" onClick={() => handleRevokeInvite(inv.id)}>
+                      <CloseIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </Stack>
+              ))}
+            </Stack>
+          </CardContent>
+        </Card>
       )}
 
       <Card sx={{ mb: 2 }}>
@@ -384,6 +531,13 @@ export default function UsersPage() {
           onSaved={() => {}} // real-time listener auto-updates
         />
       )}
+
+      <InviteDialog
+        open={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        users={users}
+        inviter={currentUser ?? {}}
+      />
     </Box>
   );
 }

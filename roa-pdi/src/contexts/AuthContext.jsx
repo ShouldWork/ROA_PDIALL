@@ -49,18 +49,41 @@ export function AuthProvider({ children }) {
       const snap = await getDoc(profileRef);
 
       if (!snap.exists()) {
-        // First login — create profile and await so it exists before the
-        // onSnapshot listener fires and rules can evaluate.
+        // First login — an admin may have pre-authorized this email with an
+        // invite (invites/{email}). If so, the profile starts active with
+        // the invited role; otherwise it waits as Pending like before.
+        const emailKey = firebaseUser.email.toLowerCase();
+        let invite = null;
+        try {
+          const inviteSnap = await getDoc(doc(db, 'invites', emailKey));
+          if (inviteSnap.exists() && inviteSnap.data().status === 'pending') {
+            invite = inviteSnap.data();
+          }
+        } catch {
+          // Invite unreadable — fall through to the pending-profile path.
+        }
+
+        // Create profile and await so it exists before the onSnapshot
+        // listener fires and rules can evaluate.
         await setDoc(profileRef, {
           uid:         firebaseUser.uid,
           email:       firebaseUser.email,
           displayName: firebaseUser.displayName,
           photoURL:    firebaseUser.photoURL,
-          role:        null,
-          active:      false,
+          role:        invite ? invite.role : null,
+          active:      !!invite,
           createdAt:   serverTimestamp(),
           lastLoginAt: serverTimestamp(),
         });
+
+        if (invite) {
+          // Best effort — the profile is already active either way.
+          setDoc(doc(db, 'invites', emailKey), {
+            status:    'claimed',
+            claimedBy: firebaseUser.uid,
+            claimedAt: serverTimestamp(),
+          }, { merge: true }).catch(() => {});
+        }
       } else {
         // Fire-and-forget — lastLoginAt is non-critical, do not block loading.
         setDoc(profileRef, { lastLoginAt: serverTimestamp() }, { merge: true });

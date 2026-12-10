@@ -182,6 +182,61 @@ await check('UPDATE upgrade to INSTALLED DENIED (not a real status)',
 await check('unauthenticated GET upgrade DENIED',
   assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'deals', 'd1', 'upgrades', 'u1'))));
 
+// ── Invites + users create hardening ───────────────────────────────────────
+await env.withSecurityRulesDisabled(async (ctx) => {
+  await setDoc(doc(ctx.firestore(), 'users', 'admin1'),
+    { active: true, role: 'admin', displayName: 'Admin One' });
+  await setDoc(doc(ctx.firestore(), 'invites', 'newtech@rvsofamerica.com'), {
+    email: 'newtech@rvsofamerica.com', role: 'technician', status: 'pending',
+    invitedBy: 'admin1', invitedByName: 'Admin One', createdAt: 1,
+  });
+});
+
+const adminDb   = env.authenticatedContext('admin1').firestore();
+const newTechDb = env.authenticatedContext('newtech1',
+  { email: 'newtech@rvsofamerica.com', email_verified: true }).firestore();
+const freshDb   = env.authenticatedContext('fresh1',
+  { email: 'fresh@rvsofamerica.com', email_verified: true }).firestore();
+const evilDb    = env.authenticatedContext('evil1',
+  { email: 'evil@rvsofamerica.com', email_verified: true }).firestore();
+const randoDb   = env.authenticatedContext('rando1',
+  { email: 'rando@gmail.com', email_verified: true }).firestore();
+
+// 16. Invite management is admin-only
+await check('admin CREATE invite allowed',
+  assertSucceeds(setDoc(doc(adminDb, 'invites', 'newsw@rvsofamerica.com'),
+    { email: 'newsw@rvsofamerica.com', role: 'service_writer', status: 'pending',
+      invitedBy: 'admin1', invitedByName: 'Admin One', createdAt: 2 })));
+await check('service_writer CREATE invite DENIED',
+  assertFails(setDoc(doc(swDb, 'invites', 'x@rvsofamerica.com'),
+    { email: 'x@rvsofamerica.com', role: 'technician', status: 'pending' })));
+await check('admin CREATE invite with bogus role DENIED',
+  assertFails(setDoc(doc(adminDb, 'invites', 'y@rvsofamerica.com'),
+    { email: 'y@rvsofamerica.com', role: 'superuser', status: 'pending' })));
+await check('tech READ someone else\'s invite DENIED',
+  assertFails(getDoc(doc(techDb, 'invites', 'newtech@rvsofamerica.com'))));
+
+// 17. Invited first sign-in: active profile with the invited role
+await check('invited user CREATE active profile with invited role allowed',
+  assertSucceeds(setDoc(doc(newTechDb, 'users', 'newtech1'),
+    { uid: 'newtech1', email: 'newtech@rvsofamerica.com', displayName: 'New Tech',
+      role: 'technician', active: true, createdAt: 3 })));
+await check('invitee UPDATE own invite to claimed allowed',
+  assertSucceeds(updateDoc(doc(newTechDb, 'invites', 'newtech@rvsofamerica.com'),
+    { status: 'claimed', claimedBy: 'newtech1', claimedAt: 4 })));
+
+// 18. Self-provisioning is closed
+await check('uninvited user CREATE active admin profile DENIED (the old hole)',
+  assertFails(setDoc(doc(evilDb, 'users', 'evil1'),
+    { uid: 'evil1', email: 'evil@rvsofamerica.com', role: 'admin', active: true })));
+await check('uninvited ROA user CREATE pending profile still allowed',
+  assertSucceeds(setDoc(doc(freshDb, 'users', 'fresh1'),
+    { uid: 'fresh1', email: 'fresh@rvsofamerica.com', displayName: 'Fresh',
+      role: null, active: false, createdAt: 5 })));
+await check('non-ROA account CREATE profile DENIED',
+  assertFails(setDoc(doc(randoDb, 'users', 'rando1'),
+    { uid: 'rando1', email: 'rando@gmail.com', role: null, active: false })));
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

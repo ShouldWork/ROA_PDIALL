@@ -57,12 +57,43 @@ service cloud.firestore {
         && request.auth.token.email.matches('.*@rvsofamerica[.]com$');
     }
 
+    // ── Invites (PDI app) ───────────────────────────────────────────────
+    // An admin pre-authorizes an email + role; that account's first sign-in
+    // creates an active profile (see the users create rule) and marks the
+    // invite claimed. Doc id = lowercased email.
+    match /invites/{email} {
+      allow read: if isAdmin()
+        || (isSignedIn() && request.auth.token.email == email);
+      allow create: if isAdmin()
+        && request.resource.data.role in ['admin', 'service_writer', 'technician']
+        && request.resource.data.status == 'pending';
+      allow delete: if isAdmin();
+      // The invitee may only flip their own pending invite to claimed.
+      allow update: if isAdmin()
+        || (isSignedIn() && request.auth.token.email == email
+            && resource.data.status == 'pending'
+            && request.resource.data.status == 'claimed'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['status', 'claimedBy', 'claimedAt']));
+    }
+
     // ── Users (shared across all three apps) ────────────────────────────
     // Combines: PDI self/admin model, Welcome Roamer location-owner model.
     match /users/{uid} {
       allow get:    if isSignedIn() && (request.auth.uid == uid || isAdminOrSW());
       allow list:   if isAdminOrSW();
-      allow create: if isSignedIn() && request.auth.uid == uid;
+      // Only ROA accounts may create a profile, and a first profile may not
+      // grant itself a role or active status unless a pending invite for
+      // that email says so (closes client-side self-provisioning).
+      allow create: if isSignedIn() && request.auth.uid == uid
+        && isROA()
+        && (
+          !(request.resource.data.get('active', false) == true
+            || request.resource.data.get('role', null) != null)
+          || (request.resource.data.role ==
+                get(/databases/$(database)/documents/invites/$(request.auth.token.email)).data.role
+              && get(/databases/$(database)/documents/invites/$(request.auth.token.email)).data.status == 'pending')
+        );
       allow update: if isSignedIn() && (
         // Self-update of last-login only (PDI / Calendar)
         (request.auth.uid == uid
