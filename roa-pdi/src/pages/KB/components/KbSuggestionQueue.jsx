@@ -90,7 +90,11 @@ export default function KbSuggestionQueue({ open, onClose, suggestions }) {
                   spacing={1} mt={1} flexWrap="wrap" useFlexGap
                 >
                   <Typography variant="caption" sx={{ fontFamily: MONO_FONT, color: 'text.secondary' }}>
-                    {[s.suggestedByName, formatDate(s.createdAt)].filter(Boolean).join(' · ')}
+                    {[
+                      s.suggestedByName,
+                      formatDate(s.createdAt),
+                      s.crossPostId ? t('kb.queue.forwarded') : null,
+                    ].filter(Boolean).join(' · ')}
                   </Typography>
                   <Box sx={{ flexShrink: 0 }}>
                     <Button
