@@ -164,6 +164,24 @@ await check('unauthenticated CREATE kb suggestion DENIED',
   assertFails(setDoc(doc(env.unauthenticatedContext().firestore(), 'kb_suggestions', 's4'),
     { text: 'nope', status: 'pending' })));
 
+// ── Delivery Calendar upgrades (status enum must match UpgradeStatus) ──────
+await env.withSecurityRulesDisabled(async (ctx) => {
+  await setDoc(doc(ctx.firestore(), 'deals', 'd1'), { dealname: 'Test Deal' });
+  await setDoc(doc(ctx.firestore(), 'deals', 'd1', 'upgrades', 'u1'),
+    { name: 'Solar kit', partsCost: 1000, laborCost: 250, status: 'PENDING' });
+});
+
+// 15. The app's real statuses pass; the phantom INSTALLED does not
+await check('active user UPDATE upgrade to IN_PROGRESS allowed (was denied pre-fix)',
+  assertSucceeds(updateDoc(doc(techDb, 'deals', 'd1', 'upgrades', 'u1'), { status: 'IN_PROGRESS' })));
+await check('active user CREATE upgrade with COMPLETED allowed',
+  assertSucceeds(setDoc(doc(techDb, 'deals', 'd1', 'upgrades', 'u2'),
+    { name: 'Lift kit', partsCost: 2000, laborCost: 500, status: 'COMPLETED' })));
+await check('UPDATE upgrade to INSTALLED DENIED (not a real status)',
+  assertFails(updateDoc(doc(techDb, 'deals', 'd1', 'upgrades', 'u1'), { status: 'INSTALLED' })));
+await check('unauthenticated GET upgrade DENIED',
+  assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'deals', 'd1', 'upgrades', 'u1'))));
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

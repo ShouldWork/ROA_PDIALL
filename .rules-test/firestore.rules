@@ -14,9 +14,10 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ── Helpers (PDI + Calendar role model) ─────────────────────────────
-    // Single get() per evaluation — all role helpers use a let binding so
-    // userDoc() (and its get() call) executes exactly once per function,
-    // regardless of how many role/active checks are combined.
+    // The role helpers need no isSignedIn() prefix at call sites: with no
+    // auth (or no users doc) userDoc() errors, and an error in a condition
+    // is a deny. Identical get() calls are deduped within one evaluation,
+    // so stacking helpers costs a single read.
     function isSignedIn() {
       return request.auth != null;
     }
@@ -29,24 +30,17 @@ service cloud.firestore {
       return userDoc().active == true;
     }
 
+    function hasRole(roles) {
+      let u = userDoc();
+      return u.active == true && u.role in roles;
+    }
+
     function isAdmin() {
-      let u = userDoc();
-      return u.active == true && u.role == 'admin';
-    }
-
-    function isServiceWriter() {
-      let u = userDoc();
-      return u.active == true && u.role == 'service_writer';
-    }
-
-    function isTechnician() {
-      let u = userDoc();
-      return u.active == true && u.role == 'technician';
+      return hasRole(['admin']);
     }
 
     function isAdminOrSW() {
-      let u = userDoc();
-      return u.active == true && (u.role == 'admin' || u.role == 'service_writer');
+      return hasRole(['admin', 'service_writer']);
     }
 
     // A PDI's technicians: techIds (multi-tech, primary first) with
@@ -67,7 +61,7 @@ service cloud.firestore {
     // Combines: PDI self/admin model, Welcome Roamer location-owner model.
     match /users/{uid} {
       allow get:    if isSignedIn() && (request.auth.uid == uid || isAdminOrSW());
-      allow list:   if isSignedIn() && isAdminOrSW();
+      allow list:   if isAdminOrSW();
       allow create: if isSignedIn() && request.auth.uid == uid;
       allow update: if isSignedIn() && (
         // Self-update of last-login only (PDI / Calendar)
@@ -86,44 +80,38 @@ service cloud.firestore {
 
     // ── PDI / Service ────────────────────────────────────────────────────
     match /pdi_template_items/{itemId} {
-      allow read: if isSignedIn() && isActiveUser();
-      allow write: if isSignedIn() && isAdminOrSW();
+      allow read: if isActiveUser();
+      allow write: if isAdminOrSW();
     }
 
     // Knowledge Base articles (PDI app: tech reference, troubleshooting,
     // manuals, R & D). Read by every active user, written by the office.
     match /kb_articles/{articleId} {
-      allow read:  if isSignedIn() && isActiveUser();
-      allow write: if isSignedIn() && isAdminOrSW();
+      allow read:  if isActiveUser();
+      allow write: if isAdminOrSW();
     }
 
     // Knowledge Base suggestions (PDI app): any active user may suggest an
     // edit or a new article; the office reviews. Mirrors
     // suggested_template_items below.
     match /kb_suggestions/{suggId} {
-      allow read:   if isSignedIn() && isAdminOrSW();
-      allow create: if isSignedIn() && isActiveUser();
-      allow update: if isSignedIn() && isAdminOrSW();
-      allow delete: if isAdmin();
+      allow read, update: if isAdminOrSW();
+      allow create:       if isActiveUser();
+      allow delete:       if isAdmin();
     }
 
     match /suggested_template_items/{suggId} {
-      allow read: if isSignedIn() && isAdminOrSW();
-      allow create: if isSignedIn() && isActiveUser();
-      allow update: if isSignedIn() && isAdminOrSW();
-      allow delete: if isAdmin();
+      allow read, update: if isAdminOrSW();
+      allow create:       if isActiveUser();
+      allow delete:       if isAdmin();
     }
 
     match /pdis/{pdiId} {
-      allow read: if isSignedIn() && isActiveUser() && (
+      allow read, update: if isActiveUser() && (
         isAdminOrSW()
         || isAssignedTech(resource.data)
       );
-      allow create: if isSignedIn() && isAdminOrSW();
-      allow update: if isSignedIn() && isActiveUser() && (
-        isAdminOrSW()
-        || isAssignedTech(resource.data)
-      );
+      allow create: if isAdminOrSW();
       allow delete: if isAdmin();
 
       // assignedTo is denormalized onto each item at creation so single-doc
@@ -137,27 +125,22 @@ service cloud.firestore {
       // second assigned technician always authorizes through the parent
       // PDI lookup (get() is deduped per request / once per query).
       match /items/{itemId} {
-        allow read: if isSignedIn() && isActiveUser() && (
+        allow read, update: if isActiveUser() && (
           isAdminOrSW()
           || resource.data.assignedTo == request.auth.uid
           || isAssignedTech(get(/databases/$(database)/documents/pdis/$(pdiId)).data)
         );
-        allow create: if isSignedIn() && isActiveUser() && (
+        allow create: if isActiveUser() && (
           isAdminOrSW()
           || request.resource.data.assignedTo == request.auth.uid
-        );
-        allow update: if isSignedIn() && isActiveUser() && (
-          isAdminOrSW()
-          || resource.data.assignedTo == request.auth.uid
-          || isAssignedTech(get(/databases/$(database)/documents/pdis/$(pdiId)).data)
         );
         allow delete: if isAdmin();
       }
     }
 
     match /item_stats/{statId} {
-      allow read:  if isSignedIn() && isAdmin();
-      allow write: if isSignedIn() && isAdminOrSW();
+      allow read:  if isAdmin();
+      allow write: if isAdminOrSW();
     }
 
     // ── Welcome Roamer ──────────────────────────────────────────────────
@@ -195,36 +178,37 @@ service cloud.firestore {
     // ── ROA Delivery Calendar ───────────────────────────────────────────
     // Deals — synced from HubSpot via Cloud Functions; read-only from client.
     match /deals/{dealId} {
-      allow read:  if isSignedIn() && isActiveUser();
+      allow read:  if isActiveUser();
       allow write: if false;
 
-      // Upgrades — active users can CRUD with field validation.
+      // Upgrades — active users can CRUD with field validation. The status
+      // list must match UpgradeStatus in src/types/upgrade.ts.
       match /upgrades/{upgradeId} {
-        allow read: if isSignedIn() && isActiveUser();
-        allow create: if isSignedIn() && isActiveUser()
+        allow read: if isActiveUser();
+        allow create: if isActiveUser()
           && request.resource.data.keys().hasAll(['name', 'partsCost', 'laborCost', 'status'])
           && request.resource.data.name is string
           && request.resource.data.partsCost is number
           && request.resource.data.laborCost is number
-          && request.resource.data.status in ['PENDING', 'APPROVED', 'INSTALLED', 'CANCELLED'];
-        allow update: if isSignedIn() && isActiveUser()
+          && request.resource.data.status in ['PENDING', 'APPROVED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
+        allow update: if isActiveUser()
           && (!('partsCost' in request.resource.data) || request.resource.data.partsCost is number)
           && (!('laborCost' in request.resource.data) || request.resource.data.laborCost is number)
-          && (!('status' in request.resource.data) || request.resource.data.status in ['PENDING', 'APPROVED', 'INSTALLED', 'CANCELLED']);
-        allow delete: if isSignedIn() && isAdminOrSW();
+          && (!('status' in request.resource.data) || request.resource.data.status in ['PENDING', 'APPROVED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']);
+        allow delete: if isAdminOrSW();
       }
 
       // Contacts — synced from HubSpot, read-only from client.
       match /contacts/{contactId} {
-        allow read:  if isSignedIn() && isActiveUser();
+        allow read:  if isActiveUser();
         allow write: if false;
       }
 
       // AI Suggestions — created/deleted by Cloud Functions; clients may only
       // toggle isDismissed / isActedOn.
       match /aiSuggestions/{suggestionId} {
-        allow read: if isSignedIn() && isActiveUser();
-        allow update: if isSignedIn() && isActiveUser()
+        allow read: if isActiveUser();
+        allow update: if isActiveUser()
           && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['isDismissed', 'isActedOn']);
         allow create, delete: if false;
@@ -233,13 +217,13 @@ service cloud.firestore {
 
     // Owners — synced from HubSpot, read-only from client.
     match /owners/{ownerId} {
-      allow read:  if isSignedIn() && isActiveUser();
+      allow read:  if isActiveUser();
       allow write: if false;
     }
 
     // Sync logs — written by Cloud Functions, read-only from client.
     match /syncLogs/{logId} {
-      allow read:  if isSignedIn() && isActiveUser();
+      allow read:  if isActiveUser();
       allow write: if false;
     }
 
