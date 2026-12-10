@@ -85,6 +85,36 @@ export async function deleteKbArticle(article) {
   );
 }
 
+// ── Article discussion (kb_articles/{id}/comments) ───────────────────────────
+
+export const MAX_COMMENT_CHARS = 2000;
+
+export function subscribeArticleComments(articleId, callback, onError) {
+  const q = query(
+    collection(db, 'kb_articles', articleId, 'comments'),
+    orderBy('createdAt', 'asc'),
+  );
+  return onSnapshot(
+    q,
+    (snap) => callback(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+    onError ?? ((err) => console.error('KB comments listener error:', err)),
+  );
+}
+
+export async function addArticleComment(articleId, body, author) {
+  await addDoc(collection(db, 'kb_articles', articleId, 'comments'), {
+    body: body.trim(),
+    authorId:    author.uid,
+    authorName:  author.displayName ?? '',
+    authorPhoto: author.photoURL ?? '',
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function deleteArticleComment(articleId, commentId) {
+  await deleteDoc(doc(db, 'kb_articles', articleId, 'comments', commentId));
+}
+
 // ── Attachments ───────────────────────────────────────────────────────────────
 
 const ALLOWED_TYPES = ['application/pdf'];

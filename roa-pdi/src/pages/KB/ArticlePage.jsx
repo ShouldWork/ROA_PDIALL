@@ -7,6 +7,7 @@ import {
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AddCommentIcon from '@mui/icons-material/AddComment';
+import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
@@ -21,6 +22,7 @@ import { localizedKbTitle, localizedKbBody } from '../../utils/localized';
 import ProseBody from './components/ProseBody';
 import ArticleFormDrawer from './components/ArticleFormDrawer';
 import SuggestEditDrawer from './components/SuggestEditDrawer';
+import ArticleThreadDrawer from './components/ArticleThreadDrawer';
 
 function formatSize(bytes) {
   if (!bytes) return '';
@@ -41,6 +43,7 @@ export default function ArticlePage() {
   const [error,   setError]   = useState('');
   const [drawerOpen,    setDrawerOpen]    = useState(false);
   const [suggestOpen,   setSuggestOpen]   = useState(false);
+  const [threadOpen,    setThreadOpen]    = useState(false);
   const [confirmOpen,   setConfirmOpen]   = useState(false);
   const [deleting,      setDeleting]      = useState(false);
 
@@ -117,18 +120,23 @@ export default function ArticlePage() {
               )}
             </Box>
 
-            {canEdit && (
-              <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
-                <IconButton onClick={() => setDrawerOpen(true)} aria-label={t('kb.edit')}>
-                  <EditIcon fontSize="small" />
-                </IconButton>
-                {isAdmin && (
-                  <IconButton onClick={() => setConfirmOpen(true)} aria-label={t('kb.delete')}>
-                    <DeleteOutlineIcon fontSize="small" />
+            <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
+              <IconButton onClick={() => setThreadOpen(true)} aria-label={t('kb.thread.title')}>
+                <ForumOutlinedIcon fontSize="small" />
+              </IconButton>
+              {canEdit && (
+                <>
+                  <IconButton onClick={() => setDrawerOpen(true)} aria-label={t('kb.edit')}>
+                    <EditIcon fontSize="small" />
                   </IconButton>
-                )}
-              </Stack>
-            )}
+                  {isAdmin && (
+                    <IconButton onClick={() => setConfirmOpen(true)} aria-label={t('kb.delete')}>
+                      <DeleteOutlineIcon fontSize="small" />
+                    </IconButton>
+                  )}
+                </>
+              )}
+            </Stack>
           </Stack>
 
           {/* Body */}
@@ -205,14 +213,22 @@ export default function ArticlePage() {
 
           {/* Suggest a change — the technician's counterpart to the office's
               edit button. Goes to the kb_suggestions review queue. */}
-          <Button
-            variant="outlined"
-            startIcon={<AddCommentIcon />}
-            onClick={() => setSuggestOpen(true)}
-            sx={{ mt: 3 }}
-          >
-            {t('kb.suggest.button')}
-          </Button>
+          <Stack direction="row" spacing={1} sx={{ mt: 3 }}>
+            <Button
+              variant="outlined"
+              startIcon={<AddCommentIcon />}
+              onClick={() => setSuggestOpen(true)}
+            >
+              {t('kb.suggest.button')}
+            </Button>
+            <Button
+              variant="outlined"
+              startIcon={<ForumOutlinedIcon />}
+              onClick={() => setThreadOpen(true)}
+            >
+              {t('kb.thread.button')}
+            </Button>
+          </Stack>
         </Box>
       )}
 
@@ -230,6 +246,15 @@ export default function ArticlePage() {
         <SuggestEditDrawer
           open={suggestOpen}
           onClose={() => setSuggestOpen(false)}
+          article={article}
+        />
+      )}
+
+      {/* Discussion thread (right side) */}
+      {article && (
+        <ArticleThreadDrawer
+          open={threadOpen}
+          onClose={() => setThreadOpen(false)}
           article={article}
         />
       )}

@@ -120,6 +120,55 @@ service cloud.firestore {
     match /kb_articles/{articleId} {
       allow read:  if isActiveUser();
       allow write: if isAdminOrSW();
+
+      // Per-article discussion thread. Any active user comments; authors
+      // edit their own; the office (or the author) can remove.
+      match /comments/{commentId} {
+        allow read:   if isActiveUser();
+        allow create: if isActiveUser()
+          && request.resource.data.authorId == request.auth.uid;
+        allow update: if isActiveUser()
+          && resource.data.authorId == request.auth.uid
+          && request.resource.data.authorId == resource.data.authorId;
+        allow delete: if isAdminOrSW()
+          || (isActiveUser() && resource.data.authorId == request.auth.uid);
+      }
+    }
+
+    // ── Q & A board (PDI app) ────────────────────────────────────────────
+    // Reddit-style: questions with tags and upvotes, replies underneath.
+    // Everyone active reads and posts; authors manage their own posts; the
+    // office moderates (tags, accepted answer, deletes).
+    match /qa_questions/{questionId} {
+      allow read: if isActiveUser();
+      allow create: if isActiveUser()
+        && request.resource.data.authorId == request.auth.uid;
+      allow update: if isActiveUser() && (
+        // Author edits their own question (incl. accepting an answer)
+        (resource.data.authorId == request.auth.uid
+          && request.resource.data.authorId == resource.data.authorId)
+        // Any active user: vote, or bump the activity counters on reply
+        || request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['upvotes', 'replyCount', 'lastActivityAt'])
+        // Office moderation
+        || isAdminOrSW()
+      );
+      allow delete: if isAdminOrSW()
+        || (isActiveUser() && resource.data.authorId == request.auth.uid);
+
+      match /replies/{replyId} {
+        allow read: if isActiveUser();
+        allow create: if isActiveUser()
+          && request.resource.data.authorId == request.auth.uid;
+        allow update: if isActiveUser() && (
+          (resource.data.authorId == request.auth.uid
+            && request.resource.data.authorId == resource.data.authorId)
+          || request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['upvotes'])
+        );
+        allow delete: if isAdminOrSW()
+          || (isActiveUser() && resource.data.authorId == request.auth.uid);
+      }
     }
 
     // Knowledge Base suggestions (PDI app): any active user may suggest an

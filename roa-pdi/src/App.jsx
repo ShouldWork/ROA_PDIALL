@@ -19,6 +19,8 @@ const PDIDetail     = lazy(() => import('./pages/PDI/PDIDetail'));
 const TemplatePage  = lazy(() => import('./pages/Template'));
 const KBPage        = lazy(() => import('./pages/KB'));
 const KBArticlePage = lazy(() => import('./pages/KB/ArticlePage'));
+const QABoard       = lazy(() => import('./pages/QA'));
+const QuestionPage  = lazy(() => import('./pages/QA/QuestionPage'));
 const UsersPage     = lazy(() => import('./pages/Admin/Users'));
 const AnalyticsPage = lazy(() => import('./pages/Admin/Analytics'));
 
@@ -61,6 +63,10 @@ export default function App() {
                     gated inside the pages (admin + service writer) */}
                 <Route path="kb" element={<KBPage />} />
                 <Route path="kb/:id" element={<KBArticlePage />} />
+
+                {/* Q & A board — all active roles */}
+                <Route path="qa" element={<QABoard />} />
+                <Route path="qa/:id" element={<QuestionPage />} />
 
                 {/* Service Writer + Admin only */}
                   <Route

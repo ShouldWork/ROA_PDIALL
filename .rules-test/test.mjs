@@ -237,6 +237,74 @@ await check('non-ROA account CREATE profile DENIED',
   assertFails(setDoc(doc(randoDb, 'users', 'rando1'),
     { uid: 'rando1', email: 'rando@gmail.com', role: null, active: false })));
 
+// ── Q & A board + article comments ─────────────────────────────────────────
+await env.withSecurityRulesDisabled(async (ctx) => {
+  await setDoc(doc(ctx.firestore(), 'qa_questions', 'q1'), {
+    title: 'Cerbo drops Wi-Fi', body: 'After towing it loses the network.',
+    tags: ['victron'], authorId: TECH, authorName: 'Tech One',
+    status: 'open', acceptedReplyId: null, upvotes: [],
+    replyCount: 0, createdAt: 1, lastActivityAt: 1,
+  });
+  await setDoc(doc(ctx.firestore(), 'qa_questions', 'q1', 'replies', 'r1'), {
+    body: 'Re-select the network in Remote Console.', authorId: 'sw1',
+    authorName: 'SW One', upvotes: [], createdAt: 2,
+  });
+  await setDoc(doc(ctx.firestore(), 'kb_articles', 'a1', 'comments', 'c1'),
+    { body: 'Great article', authorId: 'sw1', authorName: 'SW One', createdAt: 1 });
+});
+
+// 19. Everyone active participates in Q & A
+await check('tech LIST questions orderBy(lastActivityAt desc) allowed',
+  assertSucceeds(getDocs(query(collection(techDb, 'qa_questions'), orderBy('lastActivityAt', 'desc')))));
+await check('tech CREATE own question allowed',
+  assertSucceeds(setDoc(doc(techDb, 'qa_questions', 'q2'),
+    { title: 'Torque spec?', body: 'XT19 axle bolts.', tags: [], authorId: TECH,
+      authorName: 'Tech One', status: 'open', acceptedReplyId: null,
+      upvotes: [], replyCount: 0, createdAt: 3, lastActivityAt: 3 })));
+await check('tech CREATE question with forged author DENIED',
+  assertFails(setDoc(doc(techDb, 'qa_questions', 'q3'),
+    { title: 'x', body: 'y', authorId: 'sw1', status: 'open' })));
+await check('tech2 UPVOTE someone else\'s question allowed',
+  assertSucceeds(updateDoc(doc(tech2Db, 'qa_questions', 'q1'), { upvotes: ['tech2'] })));
+await check('tech2 EDIT someone else\'s question body DENIED',
+  assertFails(updateDoc(doc(tech2Db, 'qa_questions', 'q1'), { body: 'vandalized' })));
+await check('author ACCEPT answer on own question allowed',
+  assertSucceeds(updateDoc(doc(techDb, 'qa_questions', 'q1'),
+    { acceptedReplyId: 'r1', status: 'answered' })));
+await check('service_writer MODERATE question (tags) allowed',
+  assertSucceeds(updateDoc(doc(swDb, 'qa_questions', 'q1'), { tags: ['victron', 'wifi'] })));
+await check('tech2 DELETE someone else\'s question DENIED',
+  assertFails(deleteDoc(doc(tech2Db, 'qa_questions', 'q2'))));
+await check('author DELETE own question allowed',
+  assertSucceeds(deleteDoc(doc(techDb, 'qa_questions', 'q2'))));
+
+// 20. Replies
+await check('tech CREATE reply + bump counters (batch shape) allowed',
+  assertSucceeds((async () => {
+    await setDoc(doc(techDb, 'qa_questions', 'q1', 'replies', 'r2'),
+      { body: 'Also check the GX firmware.', authorId: TECH, authorName: 'Tech One', upvotes: [], createdAt: 4 });
+    await updateDoc(doc(techDb, 'qa_questions', 'q1'), { replyCount: 2, lastActivityAt: 4 });
+  })()));
+await check('tech2 UPVOTE a reply allowed',
+  assertSucceeds(updateDoc(doc(tech2Db, 'qa_questions', 'q1', 'replies', 'r1'), { upvotes: ['tech2'] })));
+await check('tech2 EDIT someone else\'s reply body DENIED',
+  assertFails(updateDoc(doc(tech2Db, 'qa_questions', 'q1', 'replies', 'r1'), { body: 'nope' })));
+await check('inactive user READ questions DENIED',
+  assertFails(getDoc(doc(env.authenticatedContext('inactive1').firestore(), 'qa_questions', 'q1'))));
+
+// 21. Article comments
+await check('tech CREATE article comment allowed',
+  assertSucceeds(setDoc(doc(techDb, 'kb_articles', 'a1', 'comments', 'c2'),
+    { body: 'The 2026 part number changed.', authorId: TECH, authorName: 'Tech One', createdAt: 2 })));
+await check('tech LIST article comments allowed',
+  assertSucceeds(getDocs(query(collection(techDb, 'kb_articles', 'a1', 'comments'), orderBy('createdAt', 'asc')))));
+await check('tech DELETE someone else\'s comment DENIED',
+  assertFails(deleteDoc(doc(techDb, 'kb_articles', 'a1', 'comments', 'c1'))));
+await check('service_writer DELETE any comment allowed',
+  assertSucceeds(deleteDoc(doc(swDb, 'kb_articles', 'a1', 'comments', 'c2'))));
+await check('unauthenticated READ article comments DENIED',
+  assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'kb_articles', 'a1', 'comments', 'c1'))));
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
