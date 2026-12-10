@@ -89,35 +89,34 @@ export default function KBPage() {
           <Typography variant="body2" color="text.secondary">{t('kb.subtitle')}</Typography>
         </Box>
         <Stack direction="row" spacing={1} alignItems="center">
+          {/* Pending suggestions from the shop floor */}
           {canEdit && (
-            <>
-              {/* Pending suggestions from the shop floor */}
-              <Tooltip title={t('kb.queue.title')}>
-                <IconButton onClick={() => setQueueOpen(true)} aria-label={t('kb.queue.title')}>
-                  <Badge badgeContent={suggestions.length} color="error" max={99}>
-                    <RateReviewOutlinedIcon />
-                  </Badge>
-                </IconButton>
-              </Tooltip>
-              <Button
-                variant="contained"
-                startIcon={<AddIcon />}
-                onClick={openNew}
-                size="large"
-                sx={{ display: { xs: 'none', md: 'inline-flex' } }}
-              >
-                {t('kb.newArticle')}
-              </Button>
-            </>
+            <Tooltip title={t('kb.queue.title')}>
+              <IconButton onClick={() => setQueueOpen(true)} aria-label={t('kb.queue.title')}>
+                <Badge badgeContent={suggestions.length} color="error" max={99}>
+                  <RateReviewOutlinedIcon />
+                </Badge>
+              </IconButton>
+            </Tooltip>
           )}
-          {!canEdit && (
+          {/* Everyone can request an article or document */}
+          <Button
+            variant="outlined"
+            startIcon={<AddCommentIcon />}
+            onClick={() => setSuggestOpen(true)}
+            sx={{ display: { xs: 'none', md: 'inline-flex' } }}
+          >
+            {t('kb.suggest.buttonNew')}
+          </Button>
+          {canEdit && (
             <Button
-              variant="outlined"
-              startIcon={<AddCommentIcon />}
-              onClick={() => setSuggestOpen(true)}
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={openNew}
+              size="large"
               sx={{ display: { xs: 'none', md: 'inline-flex' } }}
             >
-              {t('kb.suggest.buttonNew')}
+              {t('kb.newArticle')}
             </Button>
           )}
         </Stack>

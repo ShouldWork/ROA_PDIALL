@@ -143,8 +143,12 @@ export function uploadKbAttachment(articleId, file, onProgress) {
 
 export const MAX_SUGGESTION_CHARS = 1000;
 
-export async function submitKbSuggestion({ articleId, articleTitle, text, suggestedBy, suggestedByName }) {
+export async function submitKbSuggestion({ articleId, articleTitle, text, type, suggestedBy, suggestedByName }) {
   await addDoc(collection(db, 'kb_suggestions'), {
+    // 'edit' = change to an existing article, 'article' = new article
+    // request, 'document' = request for a document (manual, guide, spec
+    // sheet) to be produced or sourced.
+    type:            type ?? (articleId ? 'edit' : 'article'),
     articleId:       articleId ?? null,
     articleTitle:    articleTitle ?? '',
     text:            text.trim(),

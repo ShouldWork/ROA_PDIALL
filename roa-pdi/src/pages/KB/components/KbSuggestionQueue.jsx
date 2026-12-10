@@ -74,6 +74,8 @@ export default function KbSuggestionQueue({ open, onClose, suggestions }) {
                       onClick={() => { onClose(); navigate(`/kb/${s.articleId}`); }}
                       sx={{ fontWeight: 600, maxWidth: 280 }}
                     />
+                  ) : s.type === 'document' ? (
+                    <Chip label={t('kb.queue.documentRequest')} size="small" color="primary" sx={{ fontWeight: 600 }} />
                   ) : (
                     <Chip label={t('kb.queue.newArticle')} size="small" color="secondary" sx={{ fontWeight: 600 }} />
                   )}
