@@ -293,6 +293,13 @@ const resources = {
         replyError: 'Failed to post the reply. Please try again.',
         acceptError: 'Failed to update the answer mark.',
         deleteError: 'Delete failed. Please try again.',
+        notify: {
+          title: 'Email Notifications',
+          intro: 'Sent to {{email}}.',
+          replies: 'When someone replies to my question',
+          newQuestions: 'When any new question is posted',
+          error: 'Failed to save. Please try again.',
+        },
         ask: {
           button: 'Ask a Question',
           title: 'Ask a Question',
@@ -589,6 +596,13 @@ const resources = {
         replyError: 'No se pudo publicar la respuesta. Inténtalo de nuevo.',
         acceptError: 'No se pudo actualizar la marca de respuesta.',
         deleteError: 'No se pudo eliminar. Inténtalo de nuevo.',
+        notify: {
+          title: 'Notificaciones por correo',
+          intro: 'Se envían a {{email}}.',
+          replies: 'Cuando alguien responde a mi pregunta',
+          newQuestions: 'Cuando se publica cualquier pregunta nueva',
+          error: 'No se pudo guardar. Inténtalo de nuevo.',
+        },
         ask: {
           button: 'Hacer una pregunta',
           title: 'Hacer una pregunta',

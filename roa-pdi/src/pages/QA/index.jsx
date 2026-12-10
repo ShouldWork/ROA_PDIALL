@@ -5,6 +5,7 @@ import {
   TextField, InputAdornment, Skeleton, Alert, IconButton,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import SearchIcon from '@mui/icons-material/Search';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
@@ -16,6 +17,7 @@ import useSlashFocus from '../../hooks/useSlashFocus';
 import { subscribeQuestions, toggleQuestionUpvote } from '../../services/qa';
 import { MONO_FONT, FADE_RISE } from '../../theme';
 import AskQuestionDialog from './components/AskQuestionDialog';
+import NotificationSettingsDialog from './components/NotificationSettingsDialog';
 
 /** All tags in use, most used first. */
 export function collectTags(questions) {
@@ -38,6 +40,7 @@ export default function QABoard() {
   const [tagFilter,  setTagFilter]  = useState(null);
   const [sort,       setSort]       = useState('latest'); // latest | top
   const [askOpen,    setAskOpen]    = useState(false);
+  const [notifyOpen, setNotifyOpen] = useState(false);
   const searchRef = useSlashFocus();
 
   useEffect(() => {
@@ -80,15 +83,20 @@ export default function QABoard() {
           <Typography variant="h5" fontWeight={700}>{t('qa.title')}</Typography>
           <Typography variant="body2" color="text.secondary">{t('qa.subtitle')}</Typography>
         </Box>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => setAskOpen(true)}
-          size="large"
-          sx={{ display: { xs: 'none', md: 'inline-flex' }, flexShrink: 0 }}
-        >
-          {t('qa.ask.button')}
-        </Button>
+        <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
+          <IconButton onClick={() => setNotifyOpen(true)} aria-label={t('qa.notify.title')}>
+            <NotificationsNoneIcon />
+          </IconButton>
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => setAskOpen(true)}
+            size="large"
+            sx={{ display: { xs: 'none', md: 'inline-flex' } }}
+          >
+            {t('qa.ask.button')}
+          </Button>
+        </Stack>
       </Stack>
 
       {error && <Alert severity="error" onClose={() => setError('')} sx={{ mb: 2 }}>{error}</Alert>}
@@ -258,6 +266,11 @@ export default function QABoard() {
         onClose={() => setAskOpen(false)}
         existingTags={allTags}
         onCreated={(id) => navigate(`/qa/${id}`)}
+      />
+
+      <NotificationSettingsDialog
+        open={notifyOpen}
+        onClose={() => setNotifyOpen(false)}
       />
     </Box>
   );

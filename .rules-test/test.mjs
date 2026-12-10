@@ -305,6 +305,19 @@ await check('service_writer DELETE any comment allowed',
 await check('unauthenticated READ article comments DENIED',
   assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'kb_articles', 'a1', 'comments', 'c1'))));
 
+// ── Notification preferences (users self-update whitelist) ─────────────────
+await check('tech UPDATE own notification toggles allowed',
+  assertSucceeds(updateDoc(doc(techDb, 'users', TECH),
+    { notifyQaQuestions: true, notifyQaReplies: false })));
+await check('tech UPDATE own toggles + lastLoginAt together allowed',
+  assertSucceeds(updateDoc(doc(techDb, 'users', TECH),
+    { notifyQaQuestions: false, lastLoginAt: 9 })));
+await check('tech UPDATE own role alongside toggles DENIED',
+  assertFails(updateDoc(doc(techDb, 'users', TECH),
+    { notifyQaQuestions: true, role: 'admin' })));
+await check('tech UPDATE someone else\'s toggles DENIED',
+  assertFails(updateDoc(doc(techDb, 'users', 'tech2'), { notifyQaQuestions: true })));
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

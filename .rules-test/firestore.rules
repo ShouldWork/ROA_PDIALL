@@ -95,9 +95,10 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/invites/$(request.auth.token.email)).data.status == 'pending')
         );
       allow update: if isSignedIn() && (
-        // Self-update of last-login only (PDI / Calendar)
+        // Self-update: last-login and own notification toggles (PDI / Calendar)
         (request.auth.uid == uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastLoginAt']))
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['lastLoginAt', 'notifyQaQuestions', 'notifyQaReplies']))
         // Admin (PDI)
         || isAdmin()
         // Welcome Roamer: ROA email writer is in the target location's owners
