@@ -1,0 +1,87 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "active", "order": "ASCENDING" },
+        { "fieldPath": "role",   "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "pdi_template_items",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "category", "order": "ASCENDING" },
+        { "fieldPath": "sort",     "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "items",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "category", "order": "ASCENDING" },
+        { "fieldPath": "sort",     "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "pdi_template_items",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "manufacturers", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "active",        "order": "ASCENDING" },
+        { "fieldPath": "category",      "order": "ASCENDING" },
+        { "fieldPath": "sort",          "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "suggested_template_items",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status",    "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "pdis",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "manufacturer", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "pdis",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "assignedTo", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "pdis",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "techIds", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "pdis",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "item_stats",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "manufacturer", "order": "ASCENDING" },
+        { "fieldPath": "flagged", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}
