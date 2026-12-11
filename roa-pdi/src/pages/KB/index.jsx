@@ -10,6 +10,11 @@ import AddCommentIcon from '@mui/icons-material/AddComment';
 import RateReviewOutlinedIcon from '@mui/icons-material/RateReviewOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
+import MenuBookIcon from '@mui/icons-material/MenuBook';
+import BuildOutlinedIcon from '@mui/icons-material/BuildOutlined';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 import { useAuth } from '../../contexts/AuthContext';
@@ -21,6 +26,13 @@ import { MONO_FONT, FADE_RISE } from '../../theme';
 import ArticleFormDrawer from './components/ArticleFormDrawer';
 import SuggestEditDrawer from './components/SuggestEditDrawer';
 import KbSuggestionQueue from './components/KbSuggestionQueue';
+
+const SECTION_ICONS = {
+  reference:       MenuBookIcon,
+  troubleshooting: BuildOutlinedIcon,
+  manuals:         DescriptionOutlinedIcon,
+  rnd:             ScienceOutlinedIcon,
+};
 
 /** First line of the body that is actual prose, for the card snippet. */
 function snippet(body) {
@@ -43,7 +55,8 @@ export default function KBPage() {
   const [loading,  setLoading]  = useState(true);
   const [error,    setError]    = useState('');
 
-  const [activeTab,  setActiveTab]  = useState(0); // 0 = All, then KB_SECTIONS
+  // null = grouped landing page; 0 = All; 1.. = KB_SECTIONS
+  const [activeTab,  setActiveTab]  = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
@@ -65,7 +78,10 @@ export default function KBPage() {
     return subscribeKbSuggestions(setSuggestions);
   }, [canEdit]);
 
-  const section = activeTab === 0 ? null : KB_SECTIONS[activeTab - 1];
+  // Searching from the landing page searches everything.
+  const isHome  = activeTab === null && !searchTerm.trim();
+  const effTab  = activeTab ?? 0;
+  const section = effTab === 0 ? null : KB_SECTIONS[effTab - 1];
 
   const visible = useMemo(() => {
     let list = section ? articles.filter((a) => a.section === section) : articles;
@@ -124,10 +140,80 @@ export default function KBPage() {
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
+      {/* Search — always on top, works from the landing page too */}
+      {!loading && (
+        <TextField
+          size="small"
+          placeholder={t('kb.search')}
+          inputProps={{ 'aria-label': t('kb.searchAria') }}
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          inputRef={searchRef}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon fontSize="small" />
+              </InputAdornment>
+            ),
+          }}
+          sx={{ maxWidth: 420, width: '100%', mb: 2 }}
+        />
+      )}
+
+      {/* Landing page: pick a group first (glove-sized cards) */}
+      {!loading && isHome && (
+        <Box sx={FADE_RISE}>
+          <Box
+            sx={{
+              display: 'grid', gap: 1.5,
+              gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+            }}
+          >
+            {KB_SECTIONS.map((sec, idx) => {
+              const Icon  = SECTION_ICONS[sec];
+              const count = articles.filter((a) => a.section === sec).length;
+              return (
+                <Card key={sec}>
+                  <CardActionArea
+                    onClick={() => setActiveTab(idx + 1)}
+                    sx={{ p: 2.5, display: 'flex', alignItems: 'center', gap: 2, justifyContent: 'flex-start' }}
+                  >
+                    <Icon sx={{ fontSize: 40, color: 'primary.main' }} />
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography variant="h6" fontWeight={700} sx={{ lineHeight: 1.2 }}>
+                        {t(`kb.sections.${sec}`)}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {t(`kb.home.${sec}`)}
+                      </Typography>
+                    </Box>
+                    <Typography
+                      variant="h6"
+                      sx={{ fontFamily: MONO_FONT, color: 'text.secondary', fontWeight: 600 }}
+                    >
+                      {count}
+                    </Typography>
+                    <ArrowForwardIcon sx={{ color: 'text.secondary' }} />
+                  </CardActionArea>
+                </Card>
+              );
+            })}
+          </Box>
+          <Button
+            onClick={() => setActiveTab(0)}
+            size="small"
+            sx={{ mt: 1.5, color: 'text.secondary' }}
+          >
+            {t('kb.home.all', { count: articles.length })}
+          </Button>
+        </Box>
+      )}
+
       {/* Section tabs with counts */}
+      {!isHome && (
       <Card sx={{ mb: 2 }}>
         <Tabs
-          value={activeTab}
+          value={effTab}
           onChange={(_, v) => setActiveTab(v)}
           variant="scrollable"
           allowScrollButtonsMobile
@@ -161,25 +247,6 @@ export default function KBPage() {
           })}
         </Tabs>
       </Card>
-
-      {/* Search */}
-      {!loading && (
-        <TextField
-          size="small"
-          placeholder={t('kb.search')}
-          inputProps={{ 'aria-label': t('kb.searchAria') }}
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          inputRef={searchRef}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchIcon fontSize="small" />
-              </InputAdornment>
-            ),
-          }}
-          sx={{ maxWidth: 420, width: '100%', mb: 2 }}
-        />
       )}
 
       {/* Loading skeletons */}
@@ -192,7 +259,7 @@ export default function KBPage() {
       )}
 
       {/* Article cards */}
-      {!loading && (
+      {!loading && !isHome && (
         <Box
           key={`${activeTab}-${searchTerm}`}
           sx={{
@@ -262,7 +329,7 @@ export default function KBPage() {
       )}
 
       {/* Empty states: say what to do */}
-      {!loading && !error && visible.length === 0 && (
+      {!loading && !error && !isHome && visible.length === 0 && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 4, textAlign: 'center' }}>
           {searchTerm.trim()
             ? t('kb.emptySearch')
