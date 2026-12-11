@@ -15,11 +15,14 @@ import BuildOutlinedIcon from '@mui/icons-material/BuildOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import StarIcon from '@mui/icons-material/Star';
+import StarBorderIcon from '@mui/icons-material/StarBorder';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 import { useAuth } from '../../contexts/AuthContext';
 import useSlashFocus from '../../hooks/useSlashFocus';
-import { subscribeKbArticles, subscribeKbSuggestions, KB_SECTIONS } from '../../services/kb';
+import { subscribeKbArticles, subscribeKbSuggestions, toggleKbFavorite, KB_SECTIONS } from '../../services/kb';
 import { getMfrChipSx } from '../../utils/manufacturers';
 import { localizedKbTitle, localizedKbBody } from '../../utils/localized';
 import { MONO_FONT, FADE_RISE } from '../../theme';
@@ -44,7 +47,7 @@ function snippet(body) {
 }
 
 export default function KBPage() {
-  const { isAdmin, isServiceWriter } = useAuth();
+  const { user, userProfile, isAdmin, isServiceWriter } = useAuth();
   const { t }        = useTranslation();
   const navigate     = useNavigate();
   const theme        = useTheme();
@@ -57,6 +60,7 @@ export default function KBPage() {
 
   // null = grouped landing page; 0 = All; 1.. = KB_SECTIONS
   const [activeTab,  setActiveTab]  = useState(null);
+  const [favOnly,    setFavOnly]    = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
@@ -83,8 +87,15 @@ export default function KBPage() {
   const effTab  = activeTab ?? 0;
   const section = effTab === 0 ? null : KB_SECTIONS[effTab - 1];
 
+  const favorites = userProfile?.kbFavorites ?? [];
+  const favCount  = useMemo(
+    () => articles.filter((a) => favorites.includes(a.id)).length,
+    [articles, favorites],
+  );
+
   const visible = useMemo(() => {
     let list = section ? articles.filter((a) => a.section === section) : articles;
+    if (favOnly) list = list.filter((a) => favorites.includes(a.id));
     const term = searchTerm.trim().toLowerCase();
     if (term) {
       list = list.filter((a) =>
@@ -92,7 +103,7 @@ export default function KBPage() {
           .some((field) => (field ?? '').toLowerCase().includes(term)));
     }
     return list;
-  }, [articles, section, searchTerm]);
+  }, [articles, section, searchTerm, favOnly, favorites]);
 
   const openNew = useCallback(() => setDrawerOpen(true), []);
 
@@ -163,6 +174,24 @@ export default function KBPage() {
       {/* Landing page: pick a group first (glove-sized cards) */}
       {!loading && isHome && (
         <Box sx={FADE_RISE}>
+          {favCount > 0 && (
+            <Card sx={{ mb: 1.5 }}>
+              <CardActionArea
+                onClick={() => { setFavOnly(true); setActiveTab(0); }}
+                sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2, justifyContent: 'flex-start' }}
+              >
+                <StarIcon sx={{ fontSize: 32, color: 'warning.main' }} />
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography variant="subtitle1" fontWeight={700}>{t('kb.favorites')}</Typography>
+                  <Typography variant="body2" color="text.secondary">{t('kb.home.favorites')}</Typography>
+                </Box>
+                <Typography variant="h6" sx={{ fontFamily: MONO_FONT, color: 'text.secondary', fontWeight: 600 }}>
+                  {favCount}
+                </Typography>
+                <ArrowForwardIcon sx={{ color: 'text.secondary' }} />
+              </CardActionArea>
+            </Card>
+          )}
           <Box
             sx={{
               display: 'grid', gap: 1.5,
@@ -207,6 +236,29 @@ export default function KBPage() {
             {t('kb.home.all', { count: articles.length })}
           </Button>
         </Box>
+      )}
+
+      {/* Back to groups + favorites filter */}
+      {!isHome && !loading && (
+        <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+          <Button
+            startIcon={<ArrowBackIcon />}
+            size="small"
+            sx={{ color: 'text.secondary' }}
+            onClick={() => { setActiveTab(null); setFavOnly(false); setSearchTerm(''); }}
+          >
+            {t('kb.home.back')}
+          </Button>
+          <Chip
+            icon={favOnly ? <StarIcon sx={{ fontSize: 16 }} /> : <StarBorderIcon sx={{ fontSize: 16 }} />}
+            label={`${t('kb.favorites')} (${favCount})`}
+            size="small"
+            clickable
+            color={favOnly ? 'warning' : 'default'}
+            variant={favOnly ? 'filled' : 'outlined'}
+            onClick={() => setFavOnly((v) => !v)}
+          />
+        </Stack>
       )}
 
       {/* Section tabs with counts */}
@@ -278,7 +330,7 @@ export default function KBPage() {
                   onClick={() => navigate(`/kb/${article.id}`)}
                   sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}
                 >
-                  <Stack direction="row" spacing={0.75} mb={1} flexWrap="wrap" useFlexGap>
+                  <Stack direction="row" spacing={0.75} mb={1} flexWrap="wrap" useFlexGap alignItems="center">
                     <Chip
                       label={t(`kb.sections.${article.section}`)}
                       size="small"
@@ -288,6 +340,22 @@ export default function KBPage() {
                     {(article.manufacturers ?? []).map((mfr) => (
                       <Chip key={mfr} label={mfr} size="small" sx={{ fontWeight: 600, ...getMfrChipSx(mfr, isDark) }} />
                     ))}
+                    <Box sx={{ flex: 1 }} />
+                    <IconButton
+                      size="small"
+                      component="span"
+                      aria-label={favorites.includes(article.id) ? t('kb.favRemove') : t('kb.favAdd')}
+                      sx={{ p: 0.25, color: favorites.includes(article.id) ? 'warning.main' : 'text.disabled' }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        toggleKbFavorite(user.uid, article.id, favorites.includes(article.id));
+                      }}
+                    >
+                      {favorites.includes(article.id)
+                        ? <StarIcon sx={{ fontSize: 18 }} />
+                        : <StarBorderIcon sx={{ fontSize: 18 }} />}
+                    </IconButton>
                   </Stack>
 
                   <Typography variant="subtitle1" fontWeight={600} sx={{ lineHeight: 1.3, mb: 0.5 }}>

@@ -1,6 +1,7 @@
 import {
   collection, doc, query, orderBy, where, onSnapshot,
   addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp,
+  arrayUnion, arrayRemove,
 } from 'firebase/firestore';
 import {
   ref as storageRef, uploadBytesResumable, getDownloadURL, deleteObject,
@@ -83,6 +84,18 @@ export async function deleteKbArticle(article) {
   await Promise.all(
     (article.attachments ?? []).map((a) => deleteKbAttachment(a.path)),
   );
+}
+
+// ── Favorites ─────────────────────────────────────────────────────────────────
+//
+// Stored on the user's own profile (users/{uid}.kbFavorites, an array of
+// article ids), so they follow the person across devices and the profile
+// listener keeps the UI live. Rules whitelist exactly this field.
+
+export async function toggleKbFavorite(uid, articleId, isFavorite) {
+  await updateDoc(doc(db, 'users', uid), {
+    kbFavorites: isFavorite ? arrayRemove(articleId) : arrayUnion(articleId),
+  });
 }
 
 // ── Article discussion (kb_articles/{id}/comments) ───────────────────────────
