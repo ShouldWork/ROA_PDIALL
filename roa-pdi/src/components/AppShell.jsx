@@ -269,7 +269,10 @@ function MobileShell({ items, currentPath, navigate, userProfile, logout, childr
         <BottomNavigation
           value={activePath}
           onChange={(_, path) => navigate(path)}
-          showLabels
+          // No showLabels: with up to 7 items (admin) on a phone the labels
+          // overlap. Unselected items are icon-only; the active one shows its
+          // label, kept on one line and ellipsized so it can never overlay a
+          // neighbor.
         >
           {items.map((navItem) => {
             const NavIcon = navItem.Icon;
@@ -279,7 +282,19 @@ function MobileShell({ items, currentPath, navigate, userProfile, logout, childr
                 label={t(navItem.labelKey)}
                 value={navItem.path}
                 icon={<NavIcon />}
-                sx={{ '&.Mui-selected': { color: 'primary.main' }, minWidth: 0, fontSize: 11 }}
+                sx={{
+                  '&.Mui-selected': { color: 'primary.main' },
+                  minWidth: 0,
+                  px: 0.5,
+                  '& .MuiBottomNavigationAction-label': {
+                    fontSize: 11,
+                    maxWidth: '100%',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    '&.Mui-selected': { fontSize: 11 },
+                  },
+                }}
               />
             );
           })}
