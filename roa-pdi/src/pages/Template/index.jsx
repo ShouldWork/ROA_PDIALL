@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Box, Typography, Tabs, Tab, Badge, Button, Skeleton,
+  Box, Typography, Tabs, Tab, Badge, Skeleton,
   Alert, Stack, Card, Fab, TextField, InputAdornment, Chip,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
@@ -95,20 +95,13 @@ export default function TemplatePage() {
 
   return (
     <Box sx={{ pb: 2 }}>
-      {/* Page header */}
-      <Stack direction="row" alignItems="center" justifyContent="space-between" mb={3}>
-        <Box>
-          <Typography variant="h5" fontWeight={700}>PDI Template</Typography>
-          <Typography variant="body2" color="text.secondary">
-            Manage checklist items and review suggestions.
-          </Typography>
-        </Box>
-        {!isSuggestionsTab && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openNew} size="large">
-            Add Item
-          </Button>
-        )}
-      </Stack>
+      {/* Page header — adding goes through the floating "+" */}
+      <Box mb={3}>
+        <Typography variant="h5" fontWeight={700}>PDI Template</Typography>
+        <Typography variant="body2" color="text.secondary">
+          Manage checklist items and review suggestions.
+        </Typography>
+      </Box>
 
       {itemsError && (
         <Alert severity="error" sx={{ mb: 2 }}>{itemsError}</Alert>
@@ -226,17 +219,18 @@ export default function TemplatePage() {
         />
       )}
 
-      {/* Add item FAB (mobile convenience, only on PAUSE / MDC tabs) */}
+      {/* Add item FAB — the only add affordance, every screen size
+          (PAUSE / MDC tabs only) */}
       {!isSuggestionsTab && (
         <Fab
           color="primary"
           onClick={openNew}
+          aria-label="Add Item"
           sx={{
             position: 'fixed',
             bottom: { xs: 80, md: 24 },
             right: 16,
             zIndex: 1200,
-            display: { xs: 'flex', md: 'none' },
           }}
         >
           <AddIcon />
