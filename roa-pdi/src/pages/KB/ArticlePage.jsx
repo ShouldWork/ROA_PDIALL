@@ -8,6 +8,8 @@ import {
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AddCommentIcon from '@mui/icons-material/AddComment';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
+import StarIcon from '@mui/icons-material/Star';
+import StarBorderIcon from '@mui/icons-material/StarBorder';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
@@ -15,7 +17,7 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 import { useAuth } from '../../contexts/AuthContext';
-import { subscribeKbArticle, deleteKbArticle } from '../../services/kb';
+import { subscribeKbArticle, deleteKbArticle, toggleKbFavorite } from '../../services/kb';
 import { getMfrChipSx } from '../../utils/manufacturers';
 import { MONO_FONT, FADE_RISE } from '../../theme';
 import { localizedKbTitle, localizedKbBody } from '../../utils/localized';
@@ -34,7 +36,7 @@ export default function ArticlePage() {
   const { id }       = useParams();
   const navigate     = useNavigate();
   const { t }        = useTranslation();
-  const { isAdmin, isServiceWriter } = useAuth();
+  const { user, userProfile, isAdmin, isServiceWriter } = useAuth();
   const theme        = useTheme();
   const isDark       = theme.palette.mode === 'dark';
   const canEdit      = isAdmin || isServiceWriter;
@@ -69,6 +71,7 @@ export default function ArticlePage() {
   }
 
   const loading = article === undefined;
+  const isFav   = (userProfile?.kbFavorites ?? []).includes(id);
 
   return (
     <Box sx={{ pb: 2, maxWidth: 760, mx: 'auto' }}>
@@ -121,6 +124,13 @@ export default function ArticlePage() {
             </Box>
 
             <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
+              <IconButton
+                onClick={() => toggleKbFavorite(user.uid, id, isFav)}
+                aria-label={isFav ? t('kb.favRemove') : t('kb.favAdd')}
+                sx={{ color: isFav ? 'warning.main' : undefined }}
+              >
+                {isFav ? <StarIcon fontSize="small" /> : <StarBorderIcon fontSize="small" />}
+              </IconButton>
               <IconButton onClick={() => setThreadOpen(true)} aria-label={t('kb.thread.title')}>
                 <ForumOutlinedIcon fontSize="small" />
               </IconButton>

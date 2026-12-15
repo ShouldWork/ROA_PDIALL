@@ -312,6 +312,10 @@ await check('tech UPDATE own notification toggles allowed',
 await check('tech UPDATE own toggles + lastLoginAt together allowed',
   assertSucceeds(updateDoc(doc(techDb, 'users', TECH),
     { notifyQaQuestions: false, lastLoginAt: 9 })));
+await check('tech UPDATE own kbFavorites allowed',
+  assertSucceeds(updateDoc(doc(techDb, 'users', TECH), { kbFavorites: ['a1', 'a2'] })));
+await check('tech UPDATE someone else\'s kbFavorites DENIED',
+  assertFails(updateDoc(doc(techDb, 'users', 'tech2'), { kbFavorites: ['a1'] })));
 await check('tech UPDATE own role alongside toggles DENIED',
   assertFails(updateDoc(doc(techDb, 'users', TECH),
     { notifyQaQuestions: true, role: 'admin' })));
